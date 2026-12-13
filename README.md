@@ -59,6 +59,8 @@ PCIe-streamed MoE inference depends on the entire memory hierarchy—VRAM hit ra
 
 ## 2. Engine Architecture: How PolyStrata Fits 35B into 8 GB VRAM
 
+Before settling on **PolyStrata**, we ran earlier tests with **[llama.cpp](https://github.com/ggml-org/llama.cpp)** and upstream **[Strata](https://github.com/Niko1221/Strata)**. We ultimately chose **[PolyStrata](https://github.com/simplexai-labs/PolyStrata)** (by `simplexai-labs`, built on Strata by `Niko1221`) because of the compelling throughput and 8 GB VRAM efficiency numbers declared by the project—particularly its profile-guided expert caching, pipelined PCIe staging, and tiered BasinKV attention. Full credit goes to the PolyStrata and Strata maintainers for making this class of model practical on 8 GB consumer GPUs.
+
 **Qwen4-35B-A3B** (`qwen4exp`) combines two architectural properties that make 8 GB execution viable:
 
 1. **Sparse MoE with power-law expert locality:** 10,496 routed experts across 40 MoE layers (~3B active parameters/token). A precomputed `--expert-profile` places the hottest experts in VRAM (`--vram-pool`) and pins the remaining experts in page-locked host RAM.
@@ -148,6 +150,8 @@ To verify that quantization and sparse KV caching do not silently degrade reason
 - **117,446-token dense needle (`UD-IQ2_XS` Test 2):** `PASS`, `1,036 tok/s` prefill, `85.6 tok/s` decode.
 - **310,473-token cold needle (`UD-IQ2_XS` Test 3):** `PASS`, `392 tok/s` prefill (`791.6 s`), **`101.0 tok/s` decode**†, `7,458 MiB` VRAM, `25 GiB` RAM used (`35 GiB` free).
 
+> **Methodological Note (Thermal Conditions & Future Apples-to-Apples Re-run):** The runs in the table above were collected under **different thermal and power-limit configurations**. In particular, the earlier `UD-IQ4_XS` 150 W runs and all three `UD-IQ2_XS` scenarios were benchmarked *before* we discovered and fixed both GPU thermal throttling (`130 W`) and CPU `thermald`/RAPL throttling (`125 W / 135 W / 5.0 GHz`). We have not yet re-run a complete head-to-head comparison across all quantizations under the final tuned thermal configuration. In a future update, we plan to refresh this table with strictly apples-to-apples measurements—so the current quantization recommendation (`UD-IQ4_XS` vs. `UD-IQ2_XS`) should be treated as provisional and may change once every variant is evaluated on equal footing.
+
 ---
 
 ## 6. GPU Thermal Throttling Discovery: Why 130 W Beat 150 W
@@ -212,3 +216,16 @@ python3 benchmarks/qa2.py run1 http://127.0.0.1:8091 qa2.json
 python3 benchmarks/qa3.py run1 http://127.0.0.1:8091 qa3.json
 python3 benchmarks/pf.py
 ```
+
+---
+
+## 10. Conclusion
+
+Arriving at this configuration was an iterative, measurement-driven process rather than a single magic flag:
+
+1. **Reclaiming VRAM first:** Moving the Linux desktop compositor to the Intel UHD 770 iGPU freed the RTX 3060 Ti down to `78 MiB` idle, unlocking enough headroom to step up from `UD-IQ2_XS` (64K) to `UD-IQ4_XS` (256K).
+2. **Matching engine features to the model:** After earlier experiments with `llama.cpp` and `Strata`, adopting **[PolyStrata](https://github.com/simplexai-labs/PolyStrata)** with profile-guided expert caching, pipelined PCIe staging (`--stage-ring 1 --stage-next 1`), a `384 MiB` CUDA Graph reserve, and an expanded FP16 BasinKV hot slab (`--basinkv-resident 8192`) delivered both high throughput and strong reasoning reliability.
+3. **Fixing hidden thermal bottlenecks:** Power-capping the RTX 3060 Ti to `130 W` and taming the Core i7-13700K to `PL1 125 W / PL2 135 W / 5.0 GHz` (ordered `Before=thermald.service`) eliminated sawtooth throttling on both chips and produced our fastest, most repeatable prefill and decode numbers.
+
+These results are still **preliminary**—particularly until every quantization (`UD-IQ4_XS`, `UD-IQ2_XS`, and future variants) is re-benchmarked side-by-side under the exact same final thermal limits. Even so, the practical milestone is already clear: **running Qwen4-35B locally with performance and accuracy genuinely usable for day-to-day programming is already possible** (passing `15/15` execution-tested Python problems at nearly `100 tok/s` decode and `>1,070 tok/s` 63K prefill on an 8 GB card). Capable local AI is no longer just a toy demo—it is becoming a real, viable workflow—even though assembling the balanced hardware around the GPU (fast multi-core CPU, 64 GB RAM, PCIe 4.0 NVMe storage, and adequate cooling) still represents a significant upfront cost.
+
