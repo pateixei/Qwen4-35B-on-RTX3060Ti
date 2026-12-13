@@ -1,0 +1,95 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 310" width="960" height="310" role="img" aria-labelledby="title desc">
+  <title id="title">90-second combined 255 W CPU and GPU thermal timeline</title>
+  <desc id="desc">Line chart over 90 seconds showing CPU Package temperature stabilizing at 87 C (max 89 C, 11 C below the 100 C TjMax line) and GPU temperature rising smoothly from 59 C to 76 C (7 C below the 83 C thermal throttle line) with zero throttle events.</desc>
+  <style>
+    :root {
+      --canvas: #ffffff;
+      --border: #cfd8e3;
+      --text: #161c26;
+      --muted: #526072;
+      --accent: #0d5bd9;
+      --ok: #0f7640;
+      --warn: #9a5500;
+      --danger: #b92b27;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --canvas: #0d1117;
+        --border: #30363d;
+        --text: #e6edf3;
+        --muted: #93a1b5;
+        --accent: #58a6ff;
+        --ok: #3fb950;
+        --warn: #f0a83a;
+        --danger: #f86a65;
+      }
+    }
+    .canvas { fill: var(--canvas); }
+    .t-main { fill: var(--text); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    .t-muted { fill: var(--muted); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+    .t-accent { fill: var(--accent); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-weight: 700; }
+    .t-ok { fill: var(--ok); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-weight: 700; }
+    .t-warn { fill: var(--warn); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-weight: 700; }
+    .t-danger { fill: var(--danger); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-weight: 700; }
+  </style>
+
+  <rect class="canvas" x="0" y="0" width="960" height="310" rx="12" />
+
+  <line x1="70" y1="53" x2="890" y2="53" stroke="var(--danger)" stroke-width="1.5" stroke-dasharray="6 4" />
+  <text class="t-danger" x="76" y="47" font-size="11">100 °C CPU TjMax (never reached)</text>
+
+  <line x1="70" y1="118" x2="890" y2="118" stroke="var(--warn)" stroke-width="1.5" stroke-dasharray="6 4" />
+  <text class="t-warn" x="635" y="112" font-size="11">83 °C GPU throttle target (never reached)</text>
+
+  <line x1="70" y1="168" x2="890" y2="168" stroke="var(--border)" />
+  <line x1="70" y1="206" x2="890" y2="206" stroke="var(--border)" />
+  <line x1="70" y1="244" x2="890" y2="244" stroke="var(--border)" stroke-width="1.5" />
+  <line x1="70" y1="34" x2="70" y2="244" stroke="var(--border)" stroke-width="1.5" />
+
+  <!-- Y axis labels -->
+  <text class="t-muted" x="60" y="57" text-anchor="end" font-size="11">100°</text>
+  <text class="t-muted" x="60" y="122" text-anchor="end" font-size="11">83°</text>
+  <text class="t-muted" x="60" y="172" text-anchor="end" font-size="11">70°</text>
+  <text class="t-muted" x="60" y="210" text-anchor="end" font-size="11">60°</text>
+  <text class="t-muted" x="60" y="248" text-anchor="end" font-size="11">50°</text>
+
+  <!-- X axis labels -->
+  <text class="t-muted" x="97" y="264" text-anchor="middle" font-size="11">3s</text>
+  <text class="t-muted" x="207" y="264" text-anchor="middle" font-size="11">15s</text>
+  <text class="t-muted" x="343" y="264" text-anchor="middle" font-size="11">30s</text>
+  <text class="t-muted" x="480" y="264" text-anchor="middle" font-size="11">45s</text>
+  <text class="t-muted" x="617" y="264" text-anchor="middle" font-size="11">60s*</text>
+  <text class="t-muted" x="753" y="264" text-anchor="middle" font-size="11">75s</text>
+  <text class="t-muted" x="890" y="264" text-anchor="middle" font-size="11">90s</text>
+
+  <!-- CPU Package Temp line -->
+  <polyline fill="none" stroke="var(--ok)" stroke-width="3" stroke-linejoin="round"
+    points="97,126 207,107 343,103 480,95 617,152 753,103 890,103" />
+  <circle cx="97" cy="126" r="4" fill="var(--ok)" />
+  <circle cx="207" cy="107" r="4" fill="var(--ok)" />
+  <circle cx="343" cy="103" r="4" fill="var(--ok)" />
+  <circle cx="480" cy="95" r="4.5" fill="var(--ok)" />
+  <circle cx="617" cy="152" r="4" fill="var(--ok)" />
+  <circle cx="753" cy="103" r="4" fill="var(--ok)" />
+  <circle cx="890" cy="103" r="4.5" fill="var(--ok)" />
+  <text class="t-ok" x="480" y="85" text-anchor="middle" font-size="11">89 °C peak</text>
+  <text class="t-ok" x="875" y="92" text-anchor="end" font-size="11.5">CPU 87 °C</text>
+
+  <!-- GPU Temp line -->
+  <polyline fill="none" stroke="var(--accent)" stroke-width="3" stroke-linejoin="round"
+    points="97,210 207,187 343,172 480,160 617,187 753,152 890,145" />
+  <circle cx="97" cy="210" r="4" fill="var(--accent)" />
+  <circle cx="207" cy="187" r="4" fill="var(--accent)" />
+  <circle cx="343" cy="172" r="4" fill="var(--accent)" />
+  <circle cx="480" cy="160" r="4" fill="var(--accent)" />
+  <circle cx="617" cy="187" r="4" fill="var(--accent)" />
+  <circle cx="753" cy="152" r="4" fill="var(--accent)" />
+  <circle cx="890" cy="145" r="4.5" fill="var(--accent)" />
+  <text class="t-accent" x="875" y="136" text-anchor="end" font-size="11.5">GPU 76 °C</text>
+
+  <!-- Legend -->
+  <rect x="70" y="280" width="14" height="4" rx="2" fill="var(--ok)" />
+  <text class="t-main" x="90" y="286" font-size="11.5">CPU Package (PL1 125 W / PL2 135 W, P-cores 4.35 GHz avg)</text>
+  <rect x="470" y="280" width="14" height="4" rx="2" fill="var(--accent)" />
+  <text class="t-main" x="490" y="286" font-size="11.5">RTX 3060 Ti (130 W, 1,537 MHz avg) · *t=60s prompt handoff</text>
+</svg>

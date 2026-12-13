@@ -1,0 +1,10 @@
+[Unit]
+Description=Limit NVIDIA GPU power to 130 W
+After=multi-user.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/nvidia-smi -pl 130
+
+[Install]
+WantedBy=multi-user.target

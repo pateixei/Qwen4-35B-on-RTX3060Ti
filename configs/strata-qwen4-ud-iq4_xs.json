@@ -1,0 +1,20 @@
+{
+  "exe": "/path/to/PolyStrata/terminal/engine-poly/strata-poly",
+  "args": [
+    "--model", "/path/to/models/qwen4-UD-IQ4_XS/Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf",
+    "--max-context", "262144",
+    "--expert-profile", "/path/to/packs/qwen4-ud-iq4_xs/expert-profile.txt",
+    "--conversation-cache-mib", "auto",
+    "--basinkv",
+    "--basinkv-resident", "8192",
+    "--vram-pool",
+    "--vram-reserve-mib", "384",
+    "--stage-ring", "1",
+    "--stage-next", "1"
+  ],
+  "model_name": "qwen4-35b-a3b-ud-iq4_xs",
+  "display_name": "Qwen4-35B-A3B UD-IQ4_XS (256K BasinKV r8k)",
+  "arch": "qwen4exp",
+  "port": 8091,
+  "gpu": 0
+}

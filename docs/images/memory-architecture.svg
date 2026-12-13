@@ -1,0 +1,116 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 390" width="960" height="390" role="img" aria-labelledby="title desc">
+  <title id="title">Memory and PCIe streaming layout for Qwen4-35B UD-IQ4_XS on RTX 3060 Ti</title>
+  <desc id="desc">Diagram showing 8 GB RTX 3060 Ti VRAM partitioned into core weights, 3.7 GiB expert cache (2,319 of 10,496 experts), 356.6 MiB BasinKV hot slab and QuEST index, and 384 MiB CUDA Graph reserve, connected via PCIe Gen4 x16 at 23.6 GB/s to 64 GB host RAM holding 14.8 GiB pinned cold experts, 2.86 GiB int8 BasinKV cold history, and 8 GiB conversation cache.</desc>
+  <style>
+    :root {
+      --canvas: #ffffff;
+      --bg: #f8f9fb;
+      --surface-alt: #f0f3f7;
+      --border: #cfd8e3;
+      --text: #161c26;
+      --muted: #526072;
+      --accent: #0d5bd9;
+      --accent-soft: #e8f1ff;
+      --ok: #0f7640;
+      --ok-soft: #e7f6ee;
+      --warn: #9a5500;
+      --warn-soft: #fff4e0;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --canvas: #0d1117;
+        --bg: #161b22;
+        --surface-alt: #1d2430;
+        --border: #30363d;
+        --text: #e6edf3;
+        --muted: #93a1b5;
+        --accent: #58a6ff;
+        --accent-soft: #162945;
+        --ok: #3fb950;
+        --ok-soft: #122d1e;
+        --warn: #f0a83a;
+        --warn-soft: #33240d;
+      }
+    }
+    .canvas { fill: var(--canvas); }
+    .box-bg { fill: var(--bg); }
+    .box-alt { fill: var(--surface-alt); stroke: var(--border); }
+    .box-accent { fill: var(--accent-soft); stroke: var(--accent); }
+    .box-ok { fill: var(--ok-soft); stroke: var(--ok); }
+    .box-warn { fill: var(--warn-soft); stroke: var(--warn); }
+    .t-main { fill: var(--text); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    .t-mono { fill: var(--text); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+    .t-muted { fill: var(--muted); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+    .t-accent { fill: var(--accent); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+    .t-ok { fill: var(--ok); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  </style>
+  <defs>
+    <marker id="arrow-accent" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--accent)" />
+    </marker>
+  </defs>
+
+  <rect class="canvas" x="0" y="0" width="960" height="390" rx="12" />
+
+  <!-- GPU Box -->
+  <rect class="box-bg" x="16" y="18" width="420" height="354" rx="10" stroke="var(--accent)" stroke-width="2" />
+  <text class="t-accent" x="34" y="45" font-size="13" font-weight="700">NVIDIA RTX 3060 Ti — 8,192 MiB GDDR6 (78 MiB idle)</text>
+
+  <rect class="box-alt" x="34" y="62" width="384" height="58" rx="6" />
+  <text class="t-main" x="48" y="86" font-size="13" font-weight="700">Dense / Core Weights + GDN State + Activations</text>
+  <text class="t-muted" x="48" y="106" font-size="11.5">~3.2 GiB · 11 attn layers + GDN MMA + shared projections</text>
+
+  <rect class="box-accent" x="34" y="130" width="384" height="84" rx="6" />
+  <text class="t-main" x="48" y="155" font-size="13" font-weight="700">VRAM Pool: Profile-Guided Expert Cache</text>
+  <text class="t-accent" x="48" y="176" font-size="12" font-weight="700">UD-IQ4_XS: 2,319 / 10,496 experts (3.70 GiB)</text>
+  <text class="t-muted" x="48" y="196" font-size="11.5">UD-IQ2_XS: 4,123 / 10,496 experts (3.81 GiB) @ 256K</text>
+
+  <rect class="box-ok" x="34" y="224" width="384" height="66" rx="6" />
+  <text class="t-main" x="48" y="248" font-size="13" font-weight="700">BasinKV GPU Tier (256K Context, r8k)</text>
+  <text class="t-ok" x="48" y="268" font-size="11.5" font-weight="700">356.6 MiB total: hot FP16 176.0 + QuEST idx 178.8 + meta 1.8</text>
+  <text class="t-muted" x="48" y="283" font-size="11">4 sink + 496 sparse + 12 local blocks (B=16, cap=8)</text>
+
+  <rect class="box-warn" x="34" y="300" width="384" height="56" rx="6" />
+  <text class="t-main" x="48" y="323" font-size="13" font-weight="700">CUDA Runtime Reserve (--vram-reserve-mib 384)</text>
+  <text class="t-muted" x="48" y="342" font-size="11.5">384 MiB outside pool for CUDA Graphs &amp; cuBLAS workspaces</text>
+
+  <!-- PCIe Bridge -->
+  <line x1="444" y1="172" x2="528" y2="172" stroke="var(--accent)" stroke-width="2.5" marker-start="url(#arrow-accent)" marker-end="url(#arrow-accent)" />
+  <text class="t-accent" x="486" y="140" text-anchor="middle" font-size="11.5" font-weight="700">PCIe Gen4 x16</text>
+  <text class="t-mono" x="486" y="156" text-anchor="middle" font-size="11.5" font-weight="700">23.6 GB/s</text>
+  <text class="t-muted" x="486" y="192" text-anchor="middle" font-size="10.5">122.8 MiB/tok</text>
+  <text class="t-muted" x="486" y="206" text-anchor="middle" font-size="10.5">5.46 ms DMA</text>
+  <text class="t-muted" x="486" y="220" text-anchor="middle" font-size="10.5">ring=1 next=1</text>
+
+  <line x1="444" y1="257" x2="528" y2="257" stroke="var(--ok)" stroke-width="2" stroke-dasharray="5 3" />
+  <text class="t-ok" x="486" y="275" text-anchor="middle" font-size="10.5">UVA int8 fetch</text>
+  <text class="t-muted" x="486" y="289" text-anchor="middle" font-size="10.5">(&gt;8K tokens)</text>
+
+  <!-- Host RAM Box -->
+  <rect class="box-bg" x="536" y="18" width="408" height="270" rx="10" stroke="var(--border)" stroke-width="2" />
+  <text class="t-mono" x="554" y="45" font-size="13" font-weight="700">Host System RAM — 64 GB (61 GiB usable)</text>
+
+  <rect class="box-alt" x="554" y="62" width="372" height="72" rx="6" />
+  <text class="t-main" x="568" y="86" font-size="13" font-weight="700">Pinned Host Expert Pool (Page-Locked)</text>
+  <text class="t-mono" x="568" y="106" font-size="11.5">UD-IQ4_XS: 9,160 experts in 14.8 GiB (loaded in 1.6 s)</text>
+  <text class="t-muted" x="568" y="123" font-size="11.5">UD-IQ2_XS: 7,677 experts in 7.4 GiB (loaded in 0.6 s)</text>
+
+  <rect class="box-ok" x="554" y="144" width="372" height="62" rx="6" />
+  <text class="t-main" x="568" y="168" font-size="13" font-weight="700">BasinKV Cold History (Pinned int8, UVA=on)</text>
+  <text class="t-ok" x="568" y="189" font-size="11.5" font-weight="700">256K: 2,860 MiB (2.8 GiB) · 512K: 5,720 MiB (5.6 GiB)</text>
+
+  <rect class="box-alt" x="554" y="216" width="372" height="56" rx="6" />
+  <text class="t-main" x="568" y="239" font-size="13" font-weight="700">Conversation Cache &amp; Host Routing</text>
+  <text class="t-muted" x="568" y="258" font-size="11.5">8,192 MiB auto (up to 4 parked sessions) · 17 CPU threads</text>
+
+  <!-- Storage + iGPU strip -->
+  <rect class="box-alt" x="536" y="302" width="198" height="70" rx="8" />
+  <text class="t-mono" x="550" y="325" font-size="11.5" font-weight="700">2× Samsung 980 PRO</text>
+  <text class="t-muted" x="550" y="344" font-size="11">30 GB IQ4 / 23 GB IQ2</text>
+  <text class="t-muted" x="550" y="360" font-size="11">Load time: 1.7–6.5 s</text>
+
+  <rect class="box-alt" x="746" y="302" width="198" height="70" rx="8" />
+  <text class="t-mono" x="760" y="325" font-size="11.5" font-weight="700">Intel UHD 770 iGPU</text>
+  <text class="t-muted" x="760" y="344" font-size="11">Desktop compositor</text>
+  <text class="t-ok" x="760" y="360" font-size="11">Frees ~700+ MiB VRAM</text>
+</svg>

@@ -1,0 +1,94 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 330" width="960" height="330" role="img" aria-labelledby="title desc">
+  <title id="title">RTX 3060 Ti power limit sweep comparing 150 W, 130 W, and 120 W</title>
+  <desc id="desc">Comparison chart showing 130 W achieves the highest decode speed (98.6 tok/s) and highest 63.4K prefill speed (1,074 tok/s) at 79 C max, outperforming thermally throttled 150 W (96.7 tok/s, 984 tok/s, 90 C max) and power-limited 120 W (95.8 tok/s, 1,021 tok/s, 75 C max).</desc>
+  <style>
+    :root {
+      --canvas: #ffffff;
+      --border: #cfd8e3;
+      --text: #161c26;
+      --muted: #526072;
+      --accent: #0d5bd9;
+      --accent-soft: #e8f1ff;
+      --ok: #0f7640;
+      --ok-soft: #e7f6ee;
+      --danger: #b92b27;
+      --danger-soft: #fdeceb;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --canvas: #0d1117;
+        --border: #30363d;
+        --text: #e6edf3;
+        --muted: #93a1b5;
+        --accent: #58a6ff;
+        --accent-soft: #162945;
+        --ok: #3fb950;
+        --ok-soft: #122d1e;
+        --danger: #f86a65;
+        --danger-soft: #38181a;
+      }
+    }
+    .canvas { fill: var(--canvas); }
+    .t-head { fill: var(--text); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; font-weight: 700; }
+    .t-mono { fill: var(--text); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+    .t-muted { fill: var(--muted); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+    .t-accent { fill: var(--accent); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-weight: 700; }
+    .t-ok { fill: var(--ok); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-weight: 700; }
+    .t-danger { fill: var(--danger); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-weight: 700; }
+  </style>
+
+  <rect class="canvas" x="0" y="0" width="960" height="330" rx="12" />
+
+  <!-- Panel 1: Decode -->
+  <text class="t-head" x="24" y="34" font-size="14">Decode Speed (qa3, tok/s)</text>
+  <text class="t-muted" x="24" y="51" font-size="11">Higher is better</text>
+
+  <text class="t-muted" x="24" y="90" font-size="12">150 W</text>
+  <rect x="82" y="74" width="182" height="24" rx="4" fill="var(--danger-soft)" stroke="var(--danger)" />
+  <text class="t-danger" x="272" y="90" font-size="12">96.7</text>
+
+  <text class="t-mono" x="24" y="128" font-size="12" font-weight="700">130 W</text>
+  <rect x="82" y="112" width="206" height="24" rx="4" fill="var(--accent-soft)" stroke="var(--accent)" stroke-width="2" />
+  <text class="t-accent" x="296" y="128" font-size="12">98.6 (+2.0%)</text>
+
+  <text class="t-muted" x="24" y="166" font-size="12">120 W</text>
+  <rect x="82" y="150" width="172" height="24" rx="4" fill="var(--ok-soft)" stroke="var(--ok)" />
+  <text class="t-ok" x="262" y="166" font-size="12">95.8</text>
+
+  <!-- Panel 2: 63.4K Prefill -->
+  <text class="t-head" x="420" y="34" font-size="14">63.4K Prefill (pf.py, tok/s)</text>
+  <text class="t-muted" x="420" y="51" font-size="11">Higher is better</text>
+
+  <text class="t-muted" x="420" y="90" font-size="12">150 W</text>
+  <rect x="478" y="74" width="176" height="24" rx="4" fill="var(--danger-soft)" stroke="var(--danger)" />
+  <text class="t-danger" x="662" y="90" font-size="12">984</text>
+
+  <text class="t-mono" x="420" y="128" font-size="12" font-weight="700">130 W</text>
+  <rect x="478" y="112" width="214" height="24" rx="4" fill="var(--accent-soft)" stroke="var(--accent)" stroke-width="2" />
+  <text class="t-accent" x="700" y="128" font-size="12">1,074 (+9.2%)</text>
+
+  <text class="t-muted" x="420" y="166" font-size="12">120 W</text>
+  <rect x="478" y="150" width="194" height="24" rx="4" fill="var(--ok-soft)" stroke="var(--ok)" />
+  <text class="t-ok" x="680" y="166" font-size="12">1,021 (+3.8%)</text>
+
+  <!-- Divider -->
+  <line x1="24" y1="200" x2="936" y2="200" stroke="var(--border)" stroke-dasharray="4 4" />
+
+  <!-- Panel 3: Peak Temp vs 83C Thermal Limit -->
+  <text class="t-head" x="24" y="228" font-size="14">Peak GPU Temperature (°C) vs. 83 °C Thermal Throttle Threshold</text>
+
+  <line x1="574" y1="240" x2="574" y2="314" stroke="var(--danger)" stroke-width="2" stroke-dasharray="5 3" />
+  <text class="t-danger" x="580" y="252" font-size="11">83 °C throttle limit</text>
+
+  <text class="t-muted" x="24" y="270" font-size="12">150 W</text>
+  <rect x="114" y="256" width="600" height="16" rx="3" fill="var(--danger-soft)" stroke="var(--danger)" />
+  <text class="t-danger" x="722" y="269" font-size="12">90 °C (THROTTLED)</text>
+
+  <text class="t-mono" x="24" y="292" font-size="12" font-weight="700">130 W</text>
+  <rect x="114" y="278" width="380" height="16" rx="3" fill="var(--accent-soft)" stroke="var(--accent)" stroke-width="1.5" />
+  <text class="t-accent" x="502" y="291" font-size="12">79 °C</text>
+
+  <text class="t-muted" x="24" y="314" font-size="12">120 W</text>
+  <rect x="114" y="300" width="300" height="16" rx="3" fill="var(--ok-soft)" stroke="var(--ok)" />
+  <text class="t-ok" x="422" y="313" font-size="12">75 °C</text>
+</svg>

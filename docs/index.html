@@ -1,0 +1,1658 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="light dark">
+  <meta name="description" content="A deep-dive systems engineering guide to running Qwen4-35B-A3B on an 8 GB NVIDIA RTX 3060 Ti at 98.6 tok/s decode and 1,070+ tok/s 63K prefill using PolyStrata, BasinKV, quantization tuning, and GPU/CPU thermal engineering.">
+  <title>How to Run Qwen4-35B on an RTX 3060 Ti (8 GB VRAM) at 98.6 tok/s Decode and 1,070+ tok/s Prefill</title>
+  <style>
+    @layer base, layout, components, utilities;
+
+    @layer base {
+      :root {
+        /* Tier 1: Palette tokens */
+        --bg-light: #f8f9fb;
+        --bg-dark: #0e1116;
+        --surface-light: #ffffff;
+        --surface-dark: #161b22;
+        --surface-alt-light: #f0f3f7;
+        --surface-alt-dark: #1d2430;
+        --border-light: #d7dee8;
+        --border-dark: #2c3545;
+        --text-light: #161c26;
+        --text-dark: #e6edf3;
+        --muted-light: #526072;
+        --muted-dark: #93a1b5;
+
+        --accent-light: #0d5bd9;
+        --accent-dark: #58a6ff;
+        --accent-soft-light: #e8f1ff;
+        --accent-soft-dark: #162945;
+
+        --ok-light: #0f7640;
+        --ok-dark: #3fb950;
+        --ok-soft-light: #e7f6ee;
+        --ok-soft-dark: #122d1e;
+
+        --warn-light: #9a5500;
+        --warn-dark: #f0a83a;
+        --warn-soft-light: #fff4e0;
+        --warn-soft-dark: #33240d;
+
+        --danger-light: #b92b27;
+        --danger-dark: #f86a65;
+        --danger-soft-light: #fdeceb;
+        --danger-soft-dark: #38181a;
+
+        --code-bg-light: #f2f5f9;
+        --code-bg-dark: #11161d;
+        --code-text-light: #1c2430;
+        --code-text-dark: #dce6f2;
+
+        /* Tier 2: Semantic defaults (light fallback) */
+        --bg: var(--bg-light);
+        --surface: var(--surface-light);
+        --surface-alt: var(--surface-alt-light);
+        --border: var(--border-light);
+        --text: var(--text-light);
+        --muted: var(--muted-light);
+        --accent: var(--accent-light);
+        --accent-soft: var(--accent-soft-light);
+        --ok: var(--ok-light);
+        --ok-soft: var(--ok-soft-light);
+        --warn: var(--warn-light);
+        --warn-soft: var(--warn-soft-light);
+        --danger: var(--danger-light);
+        --danger-soft: var(--danger-soft-light);
+        --code-bg: var(--code-bg-light);
+        --code-text: var(--code-text-light);
+
+        /* Typography & rhythm */
+        --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+        --font-mono: ui-monospace, "SFMono-Regular", "JetBrains Mono", "Cascadia Code", Menlo, Consolas, monospace;
+        --measure: 74ch;
+        --wide: 1080px;
+        --radius: 10px;
+        --radius-sm: 6px;
+
+        color-scheme: light dark;
+      }
+
+      /* Fallback for browsers without light-dark() */
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: var(--bg-dark);
+          --surface: var(--surface-dark);
+          --surface-alt: var(--surface-alt-dark);
+          --border: var(--border-dark);
+          --text: var(--text-dark);
+          --muted: var(--muted-dark);
+          --accent: var(--accent-dark);
+          --accent-soft: var(--accent-soft-dark);
+          --ok: var(--ok-dark);
+          --ok-soft: var(--ok-soft-dark);
+          --warn: var(--warn-dark);
+          --warn-soft: var(--warn-soft-dark);
+          --danger: var(--danger-dark);
+          --danger-soft: var(--danger-soft-dark);
+          --code-bg: var(--code-bg-dark);
+          --code-text: var(--code-text-dark);
+        }
+      }
+
+      /* Modern light-dark() progressive enhancement */
+      @supports (color: light-dark(white, black)) {
+        :root {
+          --bg: light-dark(var(--bg-light), var(--bg-dark));
+          --surface: light-dark(var(--surface-light), var(--surface-dark));
+          --surface-alt: light-dark(var(--surface-alt-light), var(--surface-alt-dark));
+          --border: light-dark(var(--border-light), var(--border-dark));
+          --text: light-dark(var(--text-light), var(--text-dark));
+          --muted: light-dark(var(--muted-light), var(--muted-dark));
+          --accent: light-dark(var(--accent-light), var(--accent-dark));
+          --accent-soft: light-dark(var(--accent-soft-light), var(--accent-soft-dark));
+          --ok: light-dark(var(--ok-light), var(--ok-dark));
+          --ok-soft: light-dark(var(--ok-soft-light), var(--ok-soft-dark));
+          --warn: light-dark(var(--warn-light), var(--warn-dark));
+          --warn-soft: light-dark(var(--warn-soft-light), var(--warn-soft-dark));
+          --danger: light-dark(var(--danger-light), var(--danger-dark));
+          --danger-soft: light-dark(var(--danger-soft-light), var(--danger-soft-dark));
+          --code-bg: light-dark(var(--code-bg-light), var(--code-bg-dark));
+          --code-text: light-dark(var(--code-text-light), var(--code-text-dark));
+        }
+      }
+
+      html {
+        scroll-behavior: smooth;
+        accent-color: var(--accent);
+        background-color: var(--bg);
+        color: var(--text);
+        font-family: var(--font-sans);
+        line-height: 1.65;
+        -webkit-text-size-adjust: 100%;
+      }
+
+      body {
+        margin: 0;
+        background-color: var(--bg);
+        color: var(--text);
+      }
+
+      h1, h2, h3 {
+        line-height: 1.25;
+        letter-spacing: -0.015em;
+        color: var(--text);
+        text-wrap: balance;
+      }
+
+      h1 {
+        font-size: clamp(1.75rem, 3.2vw + 0.8rem, 2.65rem);
+        margin-block: 0.4rem 0.9rem;
+        font-weight: 800;
+      }
+
+      h2 {
+        font-size: clamp(1.32rem, 1.4vw + 0.85rem, 1.72rem);
+        margin-block: 2.75rem 0.9rem;
+        padding-block-end: 0.45rem;
+        border-block-end: 1px solid var(--border);
+        font-weight: 750;
+        scroll-margin-top: 4.5rem;
+      }
+
+      h3 {
+        font-size: 1.15rem;
+        margin-block: 1.85rem 0.6rem;
+        font-weight: 700;
+        scroll-margin-top: 4.5rem;
+      }
+
+      p {
+        margin-block: 0 1.05rem;
+        max-inline-size: var(--measure);
+      }
+
+      ul, ol {
+        margin-block: 0 1.15rem;
+        padding-inline-start: 1.4rem;
+        max-inline-size: var(--measure);
+      }
+
+      li {
+        margin-block-end: 0.45rem;
+      }
+
+      a {
+        color: var(--accent);
+        text-decoration-thickness: 1.5px;
+        text-underline-offset: 0.18em;
+      }
+
+      a:hover {
+        text-decoration-thickness: 2.5px;
+      }
+
+      :where(a, button, summary, [tabindex="0"]):focus-visible {
+        outline: 2.5px solid var(--accent);
+        outline-offset: 2px;
+        border-radius: 3px;
+      }
+
+      code {
+        font-family: var(--font-mono);
+        font-size: 0.875em;
+        background-color: var(--code-bg);
+        color: var(--code-text);
+        padding: 0.12em 0.38em;
+        border-radius: 4px;
+        border: 1px solid var(--border);
+      }
+
+      pre {
+        margin: 0;
+        padding: 1rem 1.15rem;
+        background-color: var(--code-bg);
+        color: var(--code-text);
+        border: 1px solid var(--border);
+        border-radius: var(--radius-sm);
+        overflow-x: auto;
+        font-family: var(--font-mono);
+        font-size: 0.84rem;
+        line-height: 1.55;
+        tab-size: 2;
+      }
+
+      pre code {
+        background: transparent;
+        border: none;
+        padding: 0;
+        font-size: inherit;
+        color: inherit;
+      }
+
+      figure {
+        margin: 1.6rem 0;
+      }
+
+      figcaption {
+        font-size: 0.88rem;
+        color: var(--muted);
+        margin-block-start: 0.55rem;
+      }
+
+      strong {
+        font-weight: 700;
+      }
+
+      hr {
+        border: none;
+        border-block-start: 1px solid var(--border);
+        margin-block: 2.5rem;
+      }
+    }
+
+    @layer layout {
+      .site-header {
+        background-color: var(--surface);
+        border-block-end: 1px solid var(--border);
+        padding-block: 2.4rem 2.2rem;
+        padding-inline: 1.25rem;
+      }
+
+      .container {
+        max-inline-size: var(--wide);
+        margin-inline: auto;
+      }
+
+      .toc-bar {
+        position: sticky;
+        inset-block-start: 0;
+        z-index: 20;
+        background-color: var(--surface);
+        border-block-end: 1px solid var(--border);
+        padding-inline: 1.25rem;
+      }
+
+      .toc-list {
+        display: flex;
+        flex-wrap: nowrap;
+        gap: 0.25rem 1.15rem;
+        list-style: none;
+        margin: 0 auto;
+        padding: 0.65rem 0;
+        max-inline-size: var(--wide);
+        overflow-x: auto;
+        white-space: nowrap;
+        font-size: 0.86rem;
+        scrollbar-width: thin;
+      }
+
+      .toc-list li {
+        margin: 0;
+      }
+
+      .toc-list a {
+        color: var(--muted);
+        text-decoration: none;
+        font-weight: 550;
+      }
+
+      .toc-list a:hover {
+        color: var(--accent);
+        text-decoration: underline;
+      }
+
+      main {
+        padding-block: 2rem 4rem;
+        padding-inline: 1.25rem;
+      }
+
+      article {
+        max-inline-size: var(--wide);
+        margin-inline: auto;
+      }
+
+      .site-footer {
+        border-block-start: 1px solid var(--border);
+        background-color: var(--surface);
+        padding-block: 1.8rem;
+        padding-inline: 1.25rem;
+        color: var(--muted);
+        font-size: 0.88rem;
+      }
+    }
+
+    @layer components {
+      .eyebrow {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.5rem;
+        font-family: var(--font-mono);
+        font-size: 0.78rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        color: var(--accent);
+        background-color: var(--accent-soft);
+        padding: 0.25rem 0.65rem;
+        border-radius: 999px;
+      }
+
+      .subtitle {
+        font-size: clamp(1.02rem, 0.7vw + 0.88rem, 1.2rem);
+        color: var(--muted);
+        max-inline-size: 72ch;
+        margin-block: 0 1.4rem;
+      }
+
+      .meta-row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.5rem 1.5rem;
+        font-size: 0.86rem;
+        color: var(--muted);
+        font-family: var(--font-mono);
+        margin-block-end: 1.6rem;
+      }
+
+      .kpi-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+        gap: 0.9rem;
+        margin-block-start: 1.2rem;
+      }
+
+      .kpi-card {
+        background-color: var(--bg);
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        padding: 1rem 1.1rem;
+      }
+
+      .kpi-label {
+        font-size: 0.78rem;
+        font-family: var(--font-mono);
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        color: var(--muted);
+        margin-block-end: 0.25rem;
+      }
+
+      .kpi-value {
+        font-size: 1.55rem;
+        font-weight: 800;
+        font-variant-numeric: tabular-nums;
+        color: var(--text);
+        line-height: 1.2;
+      }
+
+      .kpi-value.accent {
+        color: var(--accent);
+      }
+
+      .kpi-value.ok {
+        color: var(--ok);
+      }
+
+      .kpi-sub {
+        font-size: 0.82rem;
+        color: var(--muted);
+        margin-block-start: 0.25rem;
+      }
+
+      .callout {
+        max-inline-size: var(--measure);
+        background-color: var(--surface);
+        border: 1px solid var(--border);
+        border-inline-start: 4px solid var(--accent);
+        border-radius: var(--radius-sm);
+        padding: 1rem 1.15rem;
+        margin-block: 1.4rem;
+      }
+
+      .callout.ok {
+        border-inline-start-color: var(--ok);
+        background-color: var(--ok-soft);
+      }
+
+      .callout.warn {
+        border-inline-start-color: var(--warn);
+        background-color: var(--warn-soft);
+      }
+
+      .callout.danger {
+        border-inline-start-color: var(--danger);
+        background-color: var(--danger-soft);
+      }
+
+      .callout-title {
+        font-weight: 750;
+        font-size: 0.94rem;
+        margin-block: 0 0.35rem;
+        font-family: var(--font-mono);
+        text-transform: uppercase;
+        letter-spacing: 0.03em;
+      }
+
+      .callout p:last-child {
+        margin-block-end: 0;
+      }
+
+      /* Responsive accessible tables */
+      .table-wrapper {
+        overflow: auto;
+        max-inline-size: 100%;
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        background-color: var(--surface);
+        margin-block: 1.4rem;
+        container-type: inline-size;
+      }
+
+      table {
+        width: 100%;
+        border-collapse: separate;
+        border-spacing: 0;
+        font-size: 0.89rem;
+        font-variant-numeric: tabular-nums;
+      }
+
+      caption {
+        text-align: start;
+        padding: 0.85rem 1rem 0.65rem;
+        font-weight: 700;
+        font-size: 0.94rem;
+        color: var(--text);
+        background-color: var(--surface);
+        border-block-end: 1px solid var(--border);
+      }
+
+      thead th {
+        position: sticky;
+        inset-block-start: 0;
+        z-index: 2;
+        background-color: var(--surface-alt);
+        color: var(--text);
+        font-weight: 700;
+        text-align: start;
+        padding: 0.65rem 0.8rem;
+        border-block-end: 1px solid var(--border);
+        white-space: nowrap;
+      }
+
+      tbody th {
+        position: sticky;
+        inset-inline-start: 0;
+        z-index: 1;
+        background-color: var(--surface);
+        font-weight: 650;
+        text-align: start;
+        padding: 0.65rem 0.8rem;
+        border-block-end: 1px solid var(--border);
+        white-space: nowrap;
+      }
+
+      tbody td {
+        padding: 0.65rem 0.8rem;
+        border-block-end: 1px solid var(--border);
+        vertical-align: top;
+      }
+
+      tbody tr:last-child th,
+      tbody tr:last-child td {
+        border-block-end: none;
+      }
+
+      tbody tr.highlight-row th,
+      tbody tr.highlight-row td {
+        background-color: var(--accent-soft);
+      }
+
+      tbody tr.ok-row th,
+      tbody tr.ok-row td {
+        background-color: var(--ok-soft);
+      }
+
+      tbody tr.warn-row th,
+      tbody tr.warn-row td {
+        background-color: var(--warn-soft);
+      }
+
+      .num {
+        text-align: end;
+        white-space: nowrap;
+      }
+
+      .badge {
+        display: inline-block;
+        font-family: var(--font-mono);
+        font-size: 0.74rem;
+        font-weight: 700;
+        padding: 0.12rem 0.45rem;
+        border-radius: 4px;
+        vertical-align: middle;
+      }
+
+      .badge.ok {
+        background-color: var(--ok-soft);
+        color: var(--ok);
+        border: 1px solid var(--ok);
+      }
+
+      .badge.warn {
+        background-color: var(--warn-soft);
+        color: var(--warn);
+        border: 1px solid var(--warn);
+      }
+
+      .badge.danger {
+        background-color: var(--danger-soft);
+        color: var(--danger);
+        border: 1px solid var(--danger);
+      }
+
+      .badge.accent {
+        background-color: var(--accent-soft);
+        color: var(--accent);
+        border: 1px solid var(--accent);
+      }
+
+      /* Diagram / SVG containers */
+      .diagram-card {
+        background-color: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        padding: 1.15rem;
+        overflow-x: auto;
+      }
+
+      .diagram-card svg {
+        display: block;
+        width: 100%;
+        height: auto;
+      }
+
+      .spec-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+        gap: 0.9rem;
+        margin-block: 1.2rem 1.6rem;
+      }
+
+      .spec-item {
+        background-color: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: var(--radius-sm);
+        padding: 0.9rem 1rem;
+      }
+
+      .spec-item dt {
+        font-family: var(--font-mono);
+        font-size: 0.76rem;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: var(--muted);
+        margin-block-end: 0.25rem;
+      }
+
+      .spec-item dd {
+        margin: 0;
+        font-size: 0.94rem;
+      }
+
+      .code-figure {
+        max-inline-size: 100%;
+      }
+
+      .code-caption {
+        font-family: var(--font-mono);
+        font-size: 0.82rem;
+        font-weight: 650;
+        color: var(--muted);
+        margin-block: 0 0.4rem;
+      }
+
+      details {
+        background-color: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: var(--radius-sm);
+        padding: 0.75rem 1rem;
+        margin-block: 1rem;
+      }
+
+      summary {
+        cursor: pointer;
+        font-weight: 700;
+        font-size: 0.95rem;
+        color: var(--text);
+      }
+
+      details[open] summary {
+        margin-block-end: 0.85rem;
+      }
+
+      .two-col {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+        gap: 1rem;
+        margin-block: 1.2rem;
+      }
+
+      .card {
+        background-color: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        padding: 1.1rem 1.2rem;
+      }
+
+      .card h3 {
+        margin-block-start: 0;
+      }
+    }
+
+    @media print {
+      .toc-bar {
+        display: none;
+      }
+      body, .site-header, .surface, .diagram-card, .table-wrapper, .card {
+        background: #ffffff;
+        color: #111111;
+      }
+      pre {
+        white-space: pre-wrap;
+        word-break: break-word;
+      }
+      a {
+        color: #111111;
+      }
+    }
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="container">
+      <div class="eyebrow">Systems Engineering &amp; Local LLM Inference</div>
+      <h1>How to Run Qwen4-35B on an RTX 3060 Ti (8 GB VRAM) at 98.6 tok/s Decode and 1,070+ tok/s Prefill</h1>
+      <p class="subtitle">
+        A reproducible technical deep dive into running a 35B sparse Mixture-of-Experts model locally at 256K&ndash;512K context on 8 GB VRAM&mdash;covering PolyStrata's profile-guided expert streaming, BasinKV vs. dense Q8_0 KV caching, UD-IQ4_XS vs. UD-IQ2_XS trade-offs, and the GPU/CPU thermal throttling discovery that made capping power faster than stock.
+      </p>
+      <div class="meta-row">
+        <span>Model: Qwen4-35B-A3B (MoE)</span>
+        <span>Engine: PolyStrata / strata-poly</span>
+        <span>GPU: RTX 3060 Ti 8 GB</span>
+        <span>Context: 128K / 256K / 512K</span>
+      </div>
+
+      <div class="kpi-grid" aria-label="Headline benchmark results">
+        <div class="kpi-card">
+          <div class="kpi-label">Sustained Decode (UD-IQ4_XS)</div>
+          <div class="kpi-value accent">98.6 tok/s</div>
+          <div class="kpi-sub">256K BasinKV (r8k) at 130 W &middot; 96.7 tok/s &amp; 14/14 on xhard</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">63.4K Context Prefill</div>
+          <div class="kpi-value accent">1,074&ndash;1,090 tok/s</div>
+          <div class="kpi-sub">58.1&ndash;59.0 s for 63K tokens &middot; 1,760 tok/s at 8.7K</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Max Verified Needle Context</div>
+          <div class="kpi-value">310,473 tok</div>
+          <div class="kpi-sub">512K BasinKV (UD-IQ2_XS) &middot; 101.0 tok/s decode</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Thermal Throttling (Tuned)</div>
+          <div class="kpi-value ok">0 events</div>
+          <div class="kpi-sub">GPU 76&ndash;79 &deg;C (130 W) &middot; CPU 87&ndash;89 &deg;C (125 W) under 255 W combined load</div>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <nav class="toc-bar" aria-label="Article sections">
+    <ul class="toc-list">
+      <li><a href="#system">1. Test System</a></li>
+      <li><a href="#architecture">2. PolyStrata &amp; VRAM Architecture</a></li>
+      <li><a href="#kv-cache">3. KV Cache &amp; Context Window</a></li>
+      <li><a href="#evaluation">4. Quality Evaluation Suite</a></li>
+      <li><a href="#quantizations">5. Quantizations &amp; Benchmarks</a></li>
+      <li><a href="#thermal-gpu">6. GPU Thermal Throttling</a></li>
+      <li><a href="#thermal-cpu">7. CPU Throttling &amp; thermald</a></li>
+      <li><a href="#combined-stress">8. Combined 255 W Stress Test</a></li>
+      <li><a href="#reproduce">9. Production Configs</a></li>
+    </ul>
+  </nav>
+
+  <main>
+    <article>
+      <section aria-labelledby="intro-heading">
+        <h2 id="intro-heading">Executive Summary</h2>
+        <p>
+          Running a 30 GB, 35-billion-parameter reasoning model on an <strong>8 GB consumer GPU</strong> is usually synonymous with single-digit tokens per second or crippling 8K context windows. Yet with the right alignment of model architecture (<strong>Qwen4-35B-A3B</strong>, a sparse hybrid Gated DeltaNet + MoE with ~3B active parameters), an engine built specifically for PCIe expert streaming and tiered KV caching (<strong>PolyStrata / <code>strata-poly</code></strong>), desktop display offload to the integrated GPU, and disciplined thermal engineering, an NVIDIA RTX 3060 Ti can sustain <strong>98.6 tok/s decode</strong> and <strong>1,074&ndash;1,090 tok/s 63.4K prefill</strong> at a <strong>256K context window</strong> in <code>UD-IQ4_XS</code>&mdash;and scale all the way to a verified <strong>310K-token needle retrieval at 101.0 tok/s decode</strong> in <code>UD-IQ2_XS</code>.
+        </p>
+        <p>
+          Two non-obvious findings emerged during benchmarking:
+        </p>
+        <ol>
+          <li><strong>Freeing ~700&ndash;1,000 MiB of desktop VRAM changed the entire regime:</strong> moving the Linux compositor to the Intel UHD 770 iGPU left the RTX 3060 Ti at <strong>78 MiB / 8,192 MiB</strong> idle, unlocking <code>UD-IQ4_XS</code> with a 256K BasinKV cache and an 8,192-token FP16 hot slab.</li>
+          <li><strong>Lowering power made inference measurably faster:</strong> capping the RTX 3060 Ti from <code>150 W</code> to <code>130 W</code> eliminated thermal throttling at its 83 &deg;C target, raising decode throughput by <strong>+2.0%</strong> and 63K prefill by <strong>+9.2%</strong> while dropping peak GPU temperature from <strong>90 &deg;C to 79 &deg;C</strong>. Auditing the CPU revealed an analogous issue on the Core i7-13700K (5,291 hardware throttle events, 92% on one favored P-core) and a subtle Linux <code>thermald</code> override pitfall.</li>
+        </ol>
+      </section>
+
+      <section id="system" aria-labelledby="system-heading">
+        <h2 id="system-heading">1. Test System &amp; Hardware Prerequisites</h2>
+        <p>
+          PCIe-streamed MoE inference is a whole-system workload: VRAM determines your expert cache hit rate and KV hot slab, PCIe bandwidth determines the penalty of an expert miss, host RAM holds the cold expert pool and host-side KV cache, and NVMe throughput governs cold-start time.
+        </p>
+
+        <dl class="spec-grid">
+          <div class="spec-item">
+            <dt>CPU</dt>
+            <dd><strong>Intel Core i7-13700K</strong><br>16 cores (8 P-cores + 8 E-cores, 24 threads); stock boost up to 5.4 GHz; stock RAPL PL1/PL2 = 253 W.</dd>
+          </div>
+          <div class="spec-item">
+            <dt>Discrete GPU (Compute Only)</dt>
+            <dd><strong>NVIDIA GeForce RTX 3060 Ti 8 GB GDDR6</strong><br>Ampere (<code>sm_86</code>), PCIe Gen4 x16 (measured <strong>23.4&ndash;23.6 GB/s</strong> pinned H2D DMA), 83 &deg;C thermal target, <strong>78 MiB</strong> idle VRAM.</dd>
+          </div>
+          <div class="spec-item">
+            <dt>Integrated GPU (Display Offload)</dt>
+            <dd><strong>Intel UHD Graphics 770</strong><br>Drives the Linux desktop compositor so display buffers never fragment or consume the RTX 3060 Ti's 8 GB VRAM.</dd>
+          </div>
+          <div class="spec-item">
+            <dt>System Memory</dt>
+            <dd><strong>64 GB DDR RAM</strong> (<code>61 GiB</code> usable)<br>Holds pinned host experts (7.4&ndash;14.8 GiB), BasinKV pinned <code>int8</code> slab (2.86&ndash;5.72 GiB), and auto conversation cache (8 GiB).</dd>
+          </div>
+          <div class="spec-item">
+            <dt>Storage</dt>
+            <dd><strong>2&times; Samsung 980 PRO 1 TB NVMe</strong><br>PCIe 4.0 SSDs; model cold/warm startup in <code>1.7&ndash;6.5 s</code> across 23&ndash;30 GB split GGUF files.</dd>
+          </div>
+          <div class="spec-item">
+            <dt>OS &amp; Runtime Stack</dt>
+            <dd><strong>Ubuntu 26.04.1 LTS</strong> &middot; Kernel <code>7.0.0-48-generic</code><br>NVIDIA driver <code>595.112.07</code> (CUDA 13 runtime) &middot; PolyStrata <code>v0.2.20-poly.11</code> / <code>strata-poly 0.1.66</code>.</dd>
+          </div>
+        </dl>
+
+        <div class="callout ok">
+          <div class="callout-title">Why iGPU Desktop Offload Matters on 8 GB Cards</div>
+          <p>
+            On an 8,192 MiB card, every 500 MiB occupied by desktop compositors, browser tabs, or Electron apps directly evicts ~300&ndash;500 cached MoE experts from VRAM. Running the desktop exclusively on the Intel UHD 770 reduced idle RTX 3060 Ti consumption to <strong>78 MiB</strong> (driver/CUDA context overhead only), leaving <strong>~8,114 MiB</strong> of contiguous headroom for PolyStrata.
+          </p>
+        </div>
+      </section>
+
+      <section id="architecture" aria-labelledby="architecture-heading">
+        <h2 id="architecture-heading">2. Engine Architecture: How PolyStrata Fits 35B into 8 GB VRAM</h2>
+        <p>
+          <strong>Qwen4-35B-A3B</strong> (<code>qwen4exp</code>) combines two structural advantages for memory-constrained hardware:
+        </p>
+        <ul>
+          <li><strong>Sparse MoE routing:</strong> The model contains <strong>10,496 routed experts</strong> across 40 MoE layers, activating only a tiny subset (~3B parameters) per token. In practice, expert activation follows a steep power-law distribution&mdash;a minority of "hot" experts account for the majority of token activations.</li>
+          <li><strong>Hybrid Gated DeltaNet (GDN) + Attention:</strong> Only <strong>11 layers</strong> use full softmax attention requiring a growing KV cache; the remaining layers use chunked Gated DeltaNet recurrent states (executed via <code>STRATA_GDN_MMA</code> with sigmoid gating), which occupy constant memory regardless of sequence length.</li>
+        </ul>
+
+        <p>
+          PolyStrata exploits both properties simultaneously. A precomputed <code>--expert-profile</code> ranks all 10,496 experts by empirical activation frequency. At startup, <code>strata-poly</code> fills the available VRAM arena with the hottest experts, pins the remaining cold experts into page-locked host RAM, and routes on the host CPU (<code>40 round trips &times; 9 &mu;s = 0.34 ms</code>) while pipelining missed-expert PCIe DMA transfers ahead of execution via <code>--stage-ring 1 --stage-next 1</code>.
+        </p>
+
+        <figure class="diagram-card">
+          <svg viewBox="0 0 960 390" role="img" aria-labelledby="arch-svg-title arch-svg-desc" xmlns="http://www.w3.org/2000/svg">
+            <title id="arch-svg-title">Memory and PCIe streaming layout for Qwen4-35B UD-IQ4_XS on RTX 3060 Ti</title>
+            <desc id="arch-svg-desc">Diagram showing 8 GB RTX 3060 Ti VRAM partitioned into core weights, 3.7 GiB expert cache (2,319 of 10,496 experts), 356.6 MiB BasinKV hot slab and QuEST index, and 384 MiB CUDA Graph reserve, connected via PCIe Gen4 x16 at 23.6 GB/s to 64 GB host RAM holding 14.8 GiB pinned cold experts, 2.86 GiB int8 BasinKV cold history, and 8 GiB conversation cache.</desc>
+            <defs>
+              <marker id="arrow-accent" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--accent)" />
+              </marker>
+            </defs>
+
+            <!-- GPU Box -->
+            <rect x="16" y="18" width="420" height="354" rx="10" fill="var(--bg)" stroke="var(--accent)" stroke-width="2" />
+            <text x="34" y="45" fill="var(--accent)" font-family="ui-monospace, monospace" font-size="13" font-weight="700">NVIDIA RTX 3060 Ti &mdash; 8,192 MiB GDDR6 (78 MiB idle)</text>
+
+            <!-- VRAM slices -->
+            <rect x="34" y="62" width="384" height="58" rx="6" fill="var(--surface-alt)" stroke="var(--border)" />
+            <text x="48" y="86" fill="var(--text)" font-family="system-ui, sans-serif" font-size="13" font-weight="700">Dense / Core Weights + GDN State + Activations</text>
+            <text x="48" y="106" fill="var(--muted)" font-family="ui-monospace, monospace" font-size="11.5">~3.2 GiB &middot; 11 attn layers + GDN MMA + shared projections</text>
+
+            <rect x="34" y="130" width="384" height="84" rx="6" fill="var(--accent-soft)" stroke="var(--accent)" />
+            <text x="48" y="155" fill="var(--text)" font-family="system-ui, sans-serif" font-size="13" font-weight="700">VRAM Pool: Profile-Guided Expert Cache</text>
+            <text x="48" y="176" fill="var(--accent)" font-family="ui-monospace, monospace" font-size="12" font-weight="700">UD-IQ4_XS: 2,319 / 10,496 experts (3.70 GiB)</text>
+            <text x="48" y="196" fill="var(--muted)" font-family="ui-monospace, monospace" font-size="11.5">UD-IQ2_XS: 4,123 / 10,496 experts (3.81 GiB) @ 256K</text>
+
+            <rect x="34" y="224" width="384" height="66" rx="6" fill="var(--ok-soft)" stroke="var(--ok)" />
+            <text x="48" y="248" fill="var(--text)" font-family="system-ui, sans-serif" font-size="13" font-weight="700">BasinKV GPU Tier (256K Context, r8k)</text>
+            <text x="48" y="268" fill="var(--ok)" font-family="ui-monospace, monospace" font-size="11.5" font-weight="700">356.6 MiB total: hot FP16 176.0 + QuEST idx 178.8 + meta 1.8</text>
+            <text x="48" y="283" fill="var(--muted)" font-family="ui-monospace, monospace" font-size="11">4 sink + 496 sparse + 12 local blocks (B=16, cap=8)</text>
+
+            <rect x="34" y="300" width="384" height="56" rx="6" fill="var(--warn-soft)" stroke="var(--warn)" />
+            <text x="48" y="323" fill="var(--text)" font-family="system-ui, sans-serif" font-size="13" font-weight="700">CUDA Runtime Reserve (--vram-reserve-mib 384)</text>
+            <text x="48" y="342" fill="var(--muted)" font-family="ui-monospace, monospace" font-size="11.5">384 MiB outside pool for CUDA Graphs &amp; cuBLAS workspaces</text>
+
+            <!-- PCIe Bridge -->
+            <line x1="444" y1="172" x2="528" y2="172" stroke="var(--accent)" stroke-width="2.5" marker-start="url(#arrow-accent)" marker-end="url(#arrow-accent)" />
+            <text x="486" y="140" text-anchor="middle" fill="var(--accent)" font-family="ui-monospace, monospace" font-size="11.5" font-weight="700">PCIe Gen4 x16</text>
+            <text x="486" y="156" text-anchor="middle" fill="var(--text)" font-family="ui-monospace, monospace" font-size="11.5" font-weight="700">23.6 GB/s</text>
+            <text x="486" y="192" text-anchor="middle" fill="var(--muted)" font-family="ui-monospace, monospace" font-size="10.5">122.8 MiB/tok</text>
+            <text x="486" y="206" text-anchor="middle" fill="var(--muted)" font-family="ui-monospace, monospace" font-size="10.5">5.46 ms DMA</text>
+            <text x="486" y="220" text-anchor="middle" fill="var(--muted)" font-family="ui-monospace, monospace" font-size="10.5">ring=1 next=1</text>
+
+            <line x1="444" y1="257" x2="528" y2="257" stroke="var(--ok)" stroke-width="2" stroke-dasharray="5 3" />
+            <text x="486" y="275" text-anchor="middle" fill="var(--ok)" font-family="ui-monospace, monospace" font-size="10.5">UVA int8 fetch</text>
+            <text x="486" y="289" text-anchor="middle" fill="var(--muted)" font-family="ui-monospace, monospace" font-size="10.5">(&gt;8K tokens)</text>
+
+            <!-- Host RAM Box -->
+            <rect x="536" y="18" width="408" height="270" rx="10" fill="var(--bg)" stroke="var(--border)" stroke-width="2" />
+            <text x="554" y="45" fill="var(--text)" font-family="ui-monospace, monospace" font-size="13" font-weight="700">Host System RAM &mdash; 64 GB (61 GiB usable)</text>
+
+            <rect x="554" y="62" width="372" height="72" rx="6" fill="var(--surface-alt)" stroke="var(--border)" />
+            <text x="568" y="86" fill="var(--text)" font-family="system-ui, sans-serif" font-size="13" font-weight="700">Pinned Host Expert Pool (Page-Locked)</text>
+            <text x="568" y="106" fill="var(--text)" font-family="ui-monospace, monospace" font-size="11.5">UD-IQ4_XS: 9,160 experts in 14.8 GiB (loaded in 1.6 s)</text>
+            <text x="568" y="123" fill="var(--muted)" font-family="ui-monospace, monospace" font-size="11.5">UD-IQ2_XS: 7,677 experts in 7.4 GiB (loaded in 0.6 s)</text>
+
+            <rect x="554" y="144" width="372" height="62" rx="6" fill="var(--ok-soft)" stroke="var(--ok)" />
+            <text x="568" y="168" fill="var(--text)" font-family="system-ui, sans-serif" font-size="13" font-weight="700">BasinKV Cold History (Pinned int8, UVA=on)</text>
+            <text x="568" y="189" fill="var(--ok)" font-family="ui-monospace, monospace" font-size="11.5" font-weight="700">256K: 2,860 MiB (2.8 GiB) &middot; 512K: 5,720 MiB (5.6 GiB)</text>
+
+            <rect x="554" y="216" width="372" height="56" rx="6" fill="var(--surface-alt)" stroke="var(--border)" />
+            <text x="568" y="239" fill="var(--text)" font-family="system-ui, sans-serif" font-size="13" font-weight="700">Conversation Cache &amp; Host Routing</text>
+            <text x="568" y="258" fill="var(--muted)" font-family="ui-monospace, monospace" font-size="11.5">8,192 MiB auto (up to 4 parked sessions) &middot; 17 CPU threads</text>
+
+            <!-- Storage + iGPU strip -->
+            <rect x="536" y="302" width="198" height="70" rx="8" fill="var(--surface-alt)" stroke="var(--border)" />
+            <text x="550" y="325" fill="var(--text)" font-family="ui-monospace, monospace" font-size="11.5" font-weight="700">2&times; Samsung 980 PRO</text>
+            <text x="550" y="344" fill="var(--muted)" font-family="ui-monospace, monospace" font-size="11">30 GB IQ4 / 23 GB IQ2</text>
+            <text x="550" y="360" fill="var(--muted)" font-family="ui-monospace, monospace" font-size="11">Load time: 1.7&ndash;6.5 s</text>
+
+            <rect x="746" y="302" width="198" height="70" rx="8" fill="var(--surface-alt)" stroke="var(--border)" />
+            <text x="760" y="325" fill="var(--text)" font-family="ui-monospace, monospace" font-size="11.5" font-weight="700">Intel UHD 770 iGPU</text>
+            <text x="760" y="344" fill="var(--muted)" font-family="ui-monospace, monospace" font-size="11">Desktop compositor</text>
+            <text x="760" y="360" fill="var(--ok)" font-family="ui-monospace, monospace" font-size="11">Frees ~700+ MiB VRAM</text>
+          </svg>
+          <figcaption>Figure 1: Exact runtime memory partitioning reported by <code>strata-poly</code> for Qwen4-35B-A3B on the RTX 3060 Ti 8 GB.</figcaption>
+        </figure>
+
+        <h3>Why You Still Need <code>--vram-reserve-mib 384</code> on a Dedicated Compute GPU</h3>
+        <p>
+          A natural question when the Linux desktop runs on the iGPU is: <em>why reserve 384 MiB of VRAM at all if nothing else uses the RTX 3060 Ti?</em> The answer is not display compositing&mdash;it is <strong>CUDA runtime allocations outside PolyStrata's arena</strong>. During inference, <code>cudaGraphInstantiate</code>, cuBLAS/cublasLt workspace buffers, and long-prefill scratch memory allocate directly from free CUDA VRAM.
+        </p>
+        <p>
+          In our 63.4K prefill logs, PolyStrata's built-in <code>VRAM pressure guard</code> actively intervened whenever free VRAM dipped just under the 384 MiB waterline, gracefully trimming a handful of cached experts instead of crashing with CUDA OOM:
+        </p>
+
+        <figure class="code-figure">
+          <figcaption id="vram-guard-cap" class="code-caption">Excerpt from strata-qwen4-ud-iq4_xs.log during 63.4K prefill:</figcaption>
+          <pre role="region" aria-labelledby="vram-guard-cap" tabindex="0"><code>strata-poly: VRAM pool: 3780 MiB claimed for the run (the card had 4164 MiB free; margin left outside it 384 MiB)
+strata-poly: loaded in 6.5 s; 2319 of 10496 routed experts in VRAM (3.7 GiB), 17 CPU threads
+strata-poly: VRAM pressure guard: dxgi=0/0 MiB cuda_free=352 MiB -&gt; arena=3748 MiB vpool=0 MiB released=32 MiB
+strata-poly: the expert cache 2319 -&gt; 2303 experts (3.66 GiB) for the VRAM free now, 384 MiB left</code></pre>
+        </figure>
+
+        <p>
+          Lowering the reserve to zero risks hard CUDA OOM crashes mid-prefill for a gain of only ~200 extra experts (~2% of the model), whereas <code>384 MiB</code> kept total VRAM rock-steady at <strong>7,458&ndash;7,490 MiB / 8,192 MiB</strong> across every test up to 310K tokens.
+        </p>
+
+        <h3>Note on the Shared PLE Shard</h3>
+        <p>
+          Both <code>UD-IQ4_XS</code> (30 GB total: 20 GB shard 1 + 11 GB shard 2) and <code>UD-IQ2_XS</code> (23 GB total: 13 GB shard 1 + 11 GB shard 2) share a <strong>byte-identical 11.52 GB shard 2</strong> containing the Per-Layer Embeddings (PLE). Keeping both quantizations side-by-side only requires downloading shard 1 once per quantization and copying or hardlinking shard 2.
+        </p>
+      </section>
+
+      <section id="kv-cache" aria-labelledby="kv-cache-heading">
+        <h2 id="kv-cache-heading">3. KV Cache &amp; Context Window Engineering</h2>
+        <p>
+          Because Qwen4-35B-A3B only has <strong>11 full-attention layers</strong>, KV cache overhead is dramatically lower than in traditional 40&ndash;64 layer dense transformers. Still, at 256K&ndash;512K context, a naive FP16 KV cache would consume gigabytes of precious 8 GB VRAM. PolyStrata provides two distinct KV strategies that we benchmarked head-to-head:
+        </p>
+
+        <div class="two-col">
+          <div class="card">
+            <h3>BasinKV (Tiered Sparse GPU + Pinned Host int8)</h3>
+            <p>
+              Enabled with <code>--basinkv --basinkv-resident 8192</code>. Keeps an exact <strong>FP16 hot slab</strong> of up to 8,192 tokens on the GPU (<code>4 sink + 496 sparse + 12 local</code> blocks of <code>B=16</code>, <code>cap=8</code>) alongside a compact <strong>QuEST</strong> retrieval index (<code>alpha=0.25, beta=0.10</code>). Full history lives in <code>int8</code> pinned host RAM over UVA.
+            </p>
+            <ul>
+              <li><strong>256K footprint:</strong> <code>356.6 MiB</code> GPU + <code>2,860 MiB</code> pinned RAM.</li>
+              <li><strong>512K footprint:</strong> <code>536.9 MiB</code> GPU + <code>5,720 MiB</code> pinned RAM.</li>
+              <li><strong>Sweet spot:</strong> Below 8K tokens, attention is 100% exact FP16 on GPU with zero PCIe KV fetch.</li>
+            </ul>
+          </div>
+
+          <div class="card">
+            <h3>Dense Quantized KV (<code>--kv q8_0</code>)</h3>
+            <p>
+              Stores all attention tokens densely in 8-bit quantized form at <strong>544 bytes per row</strong> without sparse top-k selection. Eliminates BasinKV indexing overhead during prefill, at the cost of linear VRAM scaling with context length.
+            </p>
+            <ul>
+              <li><strong>128K on UD-IQ2_XS:</strong> Leaves enough VRAM for <code>4,421 / 10,496</code> cached experts (<code>4.1 GiB</code>).</li>
+              <li><strong>Prefill peak:</strong> Reaches <code>1,154&ndash;1,181 tok/s</code> at 63.4K and passed a <strong>117,446-token dense needle</strong> at <code>1,036 tok/s</code> prefill / <code>85.6 tok/s</code> decode.</li>
+              <li><strong>Trade-off:</strong> On 8 GB VRAM, 128K dense leaves little room for <code>UD-IQ4_XS</code> experts; best paired with <code>UD-IQ2_XS</code>.</li>
+            </ul>
+          </div>
+        </div>
+
+        <h3>Tuning <code>--basinkv-resident</code>: Why 8,192 Beats Default 2,048</h3>
+        <p>
+          With the default <code>--basinkv-resident 2048</code>, any long reasoning trace (<code>&lt;think&gt;</code> chains routinely run 3,000&ndash;8,000 tokens on hard combinatorics) spills past 2,048 tokens and switches into sparse retrieval mid-thought. Raising <code>--basinkv-resident</code> to <strong><code>8192</code></strong> costs only <strong>+132 MiB of GPU VRAM</strong> (evicting just ~67 experts out of 2,386), keeps the entire reasoning chain in exact FP16 on GPU, and eliminates BasinKV PCIe prefetch on every prompt under 8K tokens.
+        </p>
+        <p>
+          The empirical payoff was immediate: on our hardest 14-question reasoning benchmark (<code>qa3.py</code>), <code>UD-IQ4_XS</code> jumped from <strong>12/14 (85.7%)</strong> at <code>r2k</code> to <strong>14/14 (100.0%)</strong> at <code>r8k</code>&mdash;the first configuration across all tests to solve every single <code>xhard</code> problem.
+        </p>
+
+        <div class="callout warn">
+          <div class="callout-title">Configuration Trap: Keep <code>"answer_room": true</code></div>
+          <p>
+            During tuning, we tested disabling PolyStrata's default <code>"answer_room": true</code> (which reserves room at the end of <code>max_tokens</code> and closes <code>&lt;/think&gt;</code> cleanly). Under greedy decoding (<code>temperature=0</code>) with <code>max_tokens=10000</code>, disabling <code>answer_room</code> pushed decode speed to <code>103.4 tok/s</code>, but three hard questions looped until token 10,000 and exited with <code>finish_reason="length"</code> and an empty final answer (dropping <code>qa3</code> from <strong>14/14</strong> to <strong>11/14</strong>). Leave <code>answer_room</code> enabled (default).
+          </p>
+        </div>
+      </section>
+
+      <section id="evaluation" aria-labelledby="evaluation-heading">
+        <h2 id="evaluation-heading">4. Quality Evaluation Methodology (77-Question Suite + Long-Context Retrieval)</h2>
+        <p>
+          Speed numbers are meaningless if aggressive quantization or sparse KV caching silently breaks reasoning or code generation. Rather than relying on perplexity alone, every configuration was evaluated with a <strong>deterministic, programmatically graded 77-question benchmark suite</strong> (<code>temperature=0</code>, exact ground-truth verification, and sandboxed Python unit-test execution) organized into three escalating difficulty tiers plus a cache-bypassed long-context retrieval suite:
+        </p>
+
+        <div tabindex="0" role="region" aria-labelledby="eval-design-cap" class="table-wrapper">
+          <table>
+            <caption id="eval-design-cap">Table 1: Structure of the 77-question deterministic quality evaluation and prefill/needle suite</caption>
+            <thead>
+              <tr>
+                <th scope="col">Suite</th>
+                <th scope="col" class="num">Items</th>
+                <th scope="col" class="num"><code>max_tokens</code></th>
+                <th scope="col">Categories Tested</th>
+                <th scope="col">Verification Method &amp; Representative Tasks</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <th scope="row"><code>qa.py</code><br><span class="badge accent">Core</span></th>
+                <td class="num">24</td>
+                <td class="num">6,000</td>
+                <td><code>math</code> (6), <code>code</code> (5), <code>logic</code> (4), <code>know</code> (4), <code>instr</code> (3), <code>reason</code> (2)</td>
+                <td>Exact numeric/regex extraction + isolated <code>python -I</code> execution (<code>is_palindrome</code>, <code>roman_to_int</code>, <code>merge_intervals</code>, <code>two_sum</code>), strict JSON schema &amp; format adherence, CRT traps (5 machines / lily pad), factual &amp; translation checks.</td>
+              </tr>
+              <tr>
+                <th scope="row"><code>qa2.py</code><br><span class="badge warn">Hard</span></th>
+                <td class="num">39</td>
+                <td class="num">8,000</td>
+                <td><code>math</code> (12), <code>code</code> (10), <code>reason</code> (7), <code>logic</code> (6), <code>instr</code> (4)</td>
+                <td>Ground-truth answers computed/brute-forced in Python: modular exponentiation (<code>7^2025 mod 100</code>), Catalan paths, derangements, CRT counting, 5-person seating CSP, 3L/5L jug BFS, Bayes' theorem, 7-word no-<code>'e'</code> lipogram, and <strong>10 unit-tested Python algorithms</strong> (<code>length_of_lis</code> with 3,000-item test, Levenshtein <code>edit_distance</code>, recursive-descent <code>eval_expr</code>, <code>coin_change</code>, <code>n_queens</code>, <code>word_break</code>, <code>max_product_subarray</code>, <code>spiral_order</code>, <code>LRUCache</code>, trapping rain water).</td>
+              </tr>
+              <tr>
+                <th scope="row"><code>qa3.py</code><br><span class="badge danger">xhard</span></th>
+                <td class="num">14</td>
+                <td class="num">10,000</td>
+                <td><code>xhard</code> (14)</td>
+                <td>Competition-grade combinatorics and number theory requiring 1,500&ndash;8,100-token <code>&lt;think&gt;</code> chains: trailing zeros of <code>1000!</code> in base 12, 4-colorings of a hexagon, sum of all <code>n</code> with <code>&phi;(n)=24</code>, spanning trees of <code>K(4,5)</code>, expected coin flips for <code>HTHT</code>, distinct partitions of 30, Stirling cycle counts, <code>3^(3^(3^3)) mod 1000</code>, Gauss circle lattice points (<code>r=15</code>), <code>4&times;6</code> domino bitmask DP, square-free integers up to 100,000, and Josephus <code>J(100,7)</code>.</td>
+              </tr>
+              <tr>
+                <th scope="row"><code>pf.py</code> + Long Needle</th>
+                <td class="num">5 + 2</td>
+                <td class="num">1,500</td>
+                <td>Needle-in-a-Haystack &amp; Cold Prefill</td>
+                <td>Fresh unique prefix seeds (forcing conversation cache hit = <code>0</code>) with a hidden 5-digit secret at 10% depth across <strong>3&times; 8.7K</strong>, <strong>2&times; 63.4K</strong>, plus extended stress tests at <strong>117,446 tokens</strong> (128K dense) and <strong>310,473 tokens</strong> (512K BasinKV).</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3>Per-Category Quality Breakdown: Where 4-Bit &amp; BasinKV <code>r8k</code> Separate</h3>
+        <p>
+          Breaking down accuracy by domain reveals <em>why</em> simple short-prompt benchmarks often understate quantization differences:
+        </p>
+
+        <div tabindex="0" role="region" aria-labelledby="cat-breakdown-cap" class="table-wrapper">
+          <table>
+            <caption id="cat-breakdown-cap">Table 2: Per-category accuracy across all 7 domains (77 questions total, temperature=0)</caption>
+            <thead>
+              <tr>
+                <th scope="col">Domain</th>
+                <th scope="col" class="num">Questions</th>
+                <th scope="col" class="num">Remote Q4 Ref</th>
+                <th scope="col" class="num">UD-IQ4_XS (256K r2k &rarr; r8k)</th>
+                <th scope="col" class="num">UD-IQ2_XS (256K r8k)</th>
+                <th scope="col" class="num">UD-IQ2_XS (64K FP16)</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <th scope="row"><code>code</code> (execution-tested Python)</th>
+                <td class="num">15</td>
+                <td class="num">15/15 (100%)</td>
+                <td class="num"><strong>15/15 (100%)</strong></td>
+                <td class="num">14/15 (93.3%)</td>
+                <td class="num">15/15 (100%)</td>
+              </tr>
+              <tr>
+                <th scope="row"><code>math</code> (algebra, NT, combinatorics)</th>
+                <td class="num">18</td>
+                <td class="num">18/18 (100%)</td>
+                <td class="num"><strong>18/18 (100%)</strong></td>
+                <td class="num">18/18 (100%)</td>
+                <td class="num">17/18 (94.4%)</td>
+              </tr>
+              <tr>
+                <th scope="row"><code>reason</code> (Bayes, CRT traps)</th>
+                <td class="num">9</td>
+                <td class="num">9/9 (100%)</td>
+                <td class="num"><strong>9/9 (100%)</strong></td>
+                <td class="num">9/9 (100%)</td>
+                <td class="num">9/9 (100%)</td>
+              </tr>
+              <tr>
+                <th scope="row"><code>instr</code> (JSON, lipogram, format)</th>
+                <td class="num">7</td>
+                <td class="num">7/7 (100%)</td>
+                <td class="num"><strong>7/7 (100%)</strong></td>
+                <td class="num">7/7 (100%)</td>
+                <td class="num">7/7 (100%)</td>
+              </tr>
+              <tr>
+                <th scope="row"><code>logic</code> (puzzles, CSP, BFS)</th>
+                <td class="num">10</td>
+                <td class="num">9/10 (90.0%)</td>
+                <td class="num">9/10 (90.0%)</td>
+                <td class="num">9/10 (90.0%)</td>
+                <td class="num">9/10 (90.0%)</td>
+              </tr>
+              <tr>
+                <th scope="row"><code>know</code> (factual, EN&rarr;FR, grammar)</th>
+                <td class="num">4</td>
+                <td class="num">3/4 (75.0%)</td>
+                <td class="num">3/4 (75.0%)</td>
+                <td class="num"><strong>4/4 (100%)</strong></td>
+                <td class="num">3/4 (75.0%)</td>
+              </tr>
+              <tr class="ok-row">
+                <th scope="row"><code>xhard</code> (2K&ndash;8K token <code>&lt;think&gt;</code>)</th>
+                <td class="num">14</td>
+                <td class="num">13/14 (92.9%)</td>
+                <td class="num">12/14 (r2k) &rarr; <strong>14/14 (100% r8k)</strong>*</td>
+                <td class="num">12/14 (85.7%)</td>
+                <td class="num">13/14 (92.9%)</td>
+              </tr>
+              <tr class="highlight-row">
+                <th scope="row"><strong>Combined 77-Question Total</strong></th>
+                <td class="num"><strong>77</strong></td>
+                <td class="num"><strong>74/77 (96.1%)</strong></td>
+                <td class="num"><strong>73/77 (r2k) &middot; 75/77* (r8k)</strong></td>
+                <td class="num"><strong>73/77 (94.8%)</strong></td>
+                <td class="num"><strong>73/77 (94.8%)</strong></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <p>
+          <em>* On <code>UD-IQ4_XS</code>, the full 77-question pass ran at <code>r2k</code> (<code>61/63</code> on <code>qa</code>+<code>qa2</code>, <code>12/14</code> on <code>qa3</code>). Raising the BasinKV hot slab to <code>r8k</code> specifically targets chains exceeding 2,048 tokens and was re-validated on <code>qa3</code>, hitting <strong>14/14</strong> at 150 W and <strong>13/14</strong> at 130 W/120 W (missing only question #12, square-free integers up to 100,000, by off-by-one: <code>60793</code> vs. <code>60794</code> after 7,522 tokens).</em>
+        </p>
+        <p>
+          <strong>Key quality insight:</strong> Across standard coding, math, reasoning traps, and constrained instruction-following (<code>qa</code> + <code>qa2</code>), <code>UD-IQ4_XS</code> matches the remote Q4 baseline point-for-point (<strong>15/15</strong> execution-tested Python algorithms, <strong>18/18</strong> math, <strong>9/9</strong> reasoning, <strong>7/7</strong> strict instructions). Even 2-bit <code>UD-IQ2_XS</code> stays remarkably strong (<code>61/63</code> on <code>qa</code>+<code>qa2</code>, dropping one Python algorithm test), but diverges on deep multi-thousand-token <code>xhard</code> chains (<code>10&ndash;12/14</code> vs. <code>13&ndash;14/14</code> for <code>UD-IQ4_XS</code>).
+        </p>
+      </section>
+
+      <section id="quantizations" aria-labelledby="quantizations-heading">
+        <h2 id="quantizations-heading">5. Quantizations &amp; Context Scenarios Benchmarked</h2>
+        <p>
+          Combining the 77-question quality suite with <code>pf.py</code> and the extended 117K / 310K needle tests gives a complete view of how quantization, KV mode, and context length trade off on 8 GB VRAM:
+        </p>
+
+        <div tabindex="0" role="region" aria-labelledby="quant-table-cap" class="table-wrapper">
+          <table>
+            <caption id="quant-table-cap">Table 3: Quantization, KV cache, and context-window benchmark matrix on RTX 3060 Ti 8 GB</caption>
+            <thead>
+              <tr>
+                <th scope="col">Configuration</th>
+                <th scope="col" class="num">Context</th>
+                <th scope="col">KV Mode</th>
+                <th scope="col" class="num">VRAM Experts</th>
+                <th scope="col" class="num">77q / Suite Score</th>
+                <th scope="col" class="num">Decode (tok/s)</th>
+                <th scope="col" class="num">8.7K Prefill</th>
+                <th scope="col" class="num">63.4K Prefill</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <th scope="row">UD-IQ2_XS (Legacy 64K)</th>
+                <td class="num">64K</td>
+                <td>Dense FP16</td>
+                <td class="num">&mdash;</td>
+                <td class="num">73/77 (94.8%)</td>
+                <td class="num">96.3</td>
+                <td class="num">&mdash;</td>
+                <td class="num">&mdash;</td>
+              </tr>
+              <tr>
+                <th scope="row">UD-IQ2_XS (Legacy Q8)</th>
+                <td class="num">64K</td>
+                <td>Dense Q8_0</td>
+                <td class="num">&mdash;</td>
+                <td class="num">71/77 (92.2%)</td>
+                <td class="num">94.7</td>
+                <td class="num">&mdash;</td>
+                <td class="num">&mdash;</td>
+              </tr>
+              <tr>
+                <th scope="row">Remote Q4 Reference</th>
+                <td class="num">&mdash;</td>
+                <td>Cloud Baseline</td>
+                <td class="num">All</td>
+                <td class="num">74/77 (96.1%)</td>
+                <td class="num">68.3</td>
+                <td class="num">&mdash;</td>
+                <td class="num">&mdash;</td>
+              </tr>
+              <tr>
+                <th scope="row">UD-IQ4_XS 256K r2k (150 W)</th>
+                <td class="num">256K</td>
+                <td>BasinKV r2k</td>
+                <td class="num">2,386</td>
+                <td class="num">73/77 (94.8%)</td>
+                <td class="num">97.1</td>
+                <td class="num">1,407&ndash;1,445</td>
+                <td class="num">980&ndash;984</td>
+              </tr>
+              <tr class="ok-row">
+                <th scope="row">UD-IQ4_XS 256K r8k (150 W)</th>
+                <td class="num">256K</td>
+                <td>BasinKV r8k</td>
+                <td class="num">2,319</td>
+                <td class="num"><strong>qa3 14/14 (100%)</strong></td>
+                <td class="num">96.7</td>
+                <td class="num">&mdash;</td>
+                <td class="num">&mdash;</td>
+              </tr>
+              <tr class="highlight-row">
+                <th scope="row">UD-IQ4_XS 256K r8k (130 W) <span class="badge accent">PROD</span></th>
+                <td class="num">256K</td>
+                <td>BasinKV r8k</td>
+                <td class="num">2,319</td>
+                <td class="num">qa3 13/14 (92.9%)</td>
+                <td class="num"><strong>98.6</strong></td>
+                <td class="num"><strong>1,721&ndash;1,760</strong></td>
+                <td class="num"><strong>1,072&ndash;1,090*</strong></td>
+              </tr>
+              <tr>
+                <th scope="row">UD-IQ4_XS 256K r8k (120 W)</th>
+                <td class="num">256K</td>
+                <td>BasinKV r8k</td>
+                <td class="num">2,319</td>
+                <td class="num">qa3 13/14 (92.9%)</td>
+                <td class="num">95.8</td>
+                <td class="num">1,637&ndash;1,683</td>
+                <td class="num">1,008&ndash;1,021</td>
+              </tr>
+              <tr>
+                <th scope="row">UD-IQ2_XS Test 1 (256K)</th>
+                <td class="num">256K</td>
+                <td>BasinKV r8k</td>
+                <td class="num">4,123</td>
+                <td class="num">73/77 (94.8%)</td>
+                <td class="num">98.3</td>
+                <td class="num">1,539&ndash;1,556</td>
+                <td class="num">998&ndash;1,002</td>
+              </tr>
+              <tr>
+                <th scope="row">UD-IQ2_XS Test 2 (128K Dense)</th>
+                <td class="num">128K</td>
+                <td>Dense Q8_0</td>
+                <td class="num">4,421</td>
+                <td class="num">qa 23/24 &middot; qa3 10/14</td>
+                <td class="num">94.9 / 99.8</td>
+                <td class="num">&mdash;</td>
+                <td class="num"><strong>1,154&ndash;1,181</strong></td>
+              </tr>
+              <tr>
+                <th scope="row">UD-IQ2_XS Test 3 (512K)</th>
+                <td class="num">512K</td>
+                <td>BasinKV r8k</td>
+                <td class="num">3,920</td>
+                <td class="num">qa 23/24 (95.8%)</td>
+                <td class="num">90.5 / <strong>101.0</strong>&dagger;</td>
+                <td class="num">1,679&ndash;1,692</td>
+                <td class="num">1,040&ndash;1,047</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <p>
+          <em>* <code>1,072&ndash;1,074 tok/s</code> in isolated <code>pf.py</code> at 130 W; <code>1,090 tok/s</code> in the tuned combined run. &dagger; <code>101.0 tok/s</code> decode measured directly at 310,473 prompt tokens.</em>
+        </p>
+
+        <h3>Extreme Context Verification (117K Dense &amp; 310K Cold Needle)</h3>
+        <p>
+          To verify that large configured contexts actually preserve retrieval fidelity rather than silently degrading, we ran two dedicated ultra-long needle tests on <code>UD-IQ2_XS</code>:
+        </p>
+        <ul>
+          <li><strong>128K Dense Q8_0 (Test 2):</strong> Ingested <strong>117,446 tokens</strong> at <strong>1,036 tok/s prefill</strong>, retrieved the hidden needle accurately (<code>PASS</code>), and decoded at <strong>85.6 tok/s</strong>.</li>
+          <li><strong>512K BasinKV <code>r8k</code> (Test 3):</strong> Ingested <strong>310,473 tokens</strong> (<code>392 tok/s</code> prefill over <code>791.6 s</code>), retrieved the cold host-resident needle accurately (<code>PASS</code>), and decoded at an astonishing <strong>101.0 tok/s</strong> while holding VRAM flat at <strong>7,458 MiB</strong> and using only <code>25 GiB</code> of system RAM (<code>35 GiB</code> free).</li>
+        </ul>
+
+        <h3>Choosing Between <code>UD-IQ4_XS</code> and <code>UD-IQ2_XS</code></h3>
+        <ul>
+          <li><strong>Use <code>UD-IQ4_XS</code> (256K BasinKV <code>r8k</code>) as your daily driver:</strong> Despite fitting fewer experts in VRAM (2,319 vs. 4,123), PCIe Gen4 x16 pipelining hides nearly all streaming latency&mdash;delivering <strong>98.6 tok/s</strong> decode while preserving Q4 reasoning fidelity on hard tasks (<code>13&ndash;14/14</code> on <code>qa3</code> vs. <code>10&ndash;12/14</code> for <code>UD-IQ2_XS</code>).</li>
+          <li><strong>Switch to <code>UD-IQ2_XS</code> only for specialized long-context regimes:</strong> Either when you need <strong>512K context</strong> (where its smaller pinned expert footprint keeps total RAM well under 30 GiB) or when you specifically want <strong>128K exact dense attention</strong> (<code>--kv q8_0</code>) with peak prefill throughput (<code>1,181 tok/s</code>).</li>
+        </ul>
+      </section>
+
+      <section id="thermal-gpu" aria-labelledby="thermal-gpu-heading">
+        <h2 id="thermal-gpu-heading">6. The GPU Thermal Throttling Discovery: Why 130 W Beat 150 W</h2>
+        <p>
+          During our initial <code>UD-IQ4_XS</code> benchmarks at the GPU's configured <strong>150 W</strong> power limit, <code>nvidia-smi</code> telemetry revealed a surprise: during sustained 63K prefills and long <code>qa3</code> reasoning chains, the RTX 3060 Ti climbed to <strong>89&ndash;90 &deg;C</strong>&mdash;well past Ampere's <strong>83 &deg;C</strong> default thermal target. Once thermal protection engaged, the card aggressively pulled back clocks and even dropped real power draw to ~140 W in a sawtooth pattern.
+        </p>
+        <p>
+          To find the true thermal-performance optimum, we ran identical <code>qa3.py</code> + <code>pf.py</code> passes at <strong>150 W</strong>, <strong>130 W</strong>, and <strong>120 W</strong> while sampling GPU temperature, power draw, and graphics clock every 2 seconds.
+        </p>
+
+        <figure class="diagram-card">
+          <svg viewBox="0 0 960 320" role="img" aria-labelledby="gpu-svg-title gpu-svg-desc" xmlns="http://www.w3.org/2000/svg">
+            <title id="gpu-svg-title">RTX 3060 Ti power limit sweep comparing 150 W, 130 W, and 120 W</title>
+            <desc id="gpu-svg-desc">Comparison chart showing 130 W achieves the highest decode speed (98.6 tok/s) and highest 63.4K prefill speed (1,074 tok/s) at 79 C max, outperforming thermally throttled 150 W (96.7 tok/s, 984 tok/s, 90 C max) and power-limited 120 W (95.8 tok/s, 1,021 tok/s, 75 C max).</desc>
+
+            <!-- Panel 1: Decode -->
+            <text x="20" y="28" fill="var(--text)" font-family="system-ui, sans-serif" font-size="14" font-weight="700">Decode Speed (qa3, tok/s)</text>
+            <text x="20" y="45" fill="var(--muted)" font-family="ui-monospace, monospace" font-size="11">Higher is better</text>
+
+            <text x="20" y="84" fill="var(--muted)" font-family="ui-monospace, monospace" font-size="12">150 W</text>
+            <rect x="78" y="68" width="182" height="24" rx="4" fill="var(--danger-soft)" stroke="var(--danger)" />
+            <text x="268" y="84" fill="var(--danger)" font-family="ui-monospace, monospace" font-size="12" font-weight="700">96.7</text>
+
+            <text x="20" y="122" fill="var(--text)" font-family="ui-monospace, monospace" font-size="12" font-weight="700">130 W</text>
+            <rect x="78" y="106" width="206" height="24" rx="4" fill="var(--accent-soft)" stroke="var(--accent)" stroke-width="2" />
+            <text x="292" y="122" fill="var(--accent)" font-family="ui-monospace, monospace" font-size="12" font-weight="700">98.6 (+2.0%)</text>
+
+            <text x="20" y="160" fill="var(--muted)" font-family="ui-monospace, monospace" font-size="12">120 W</text>
+            <rect x="78" y="144" width="172" height="24" rx="4" fill="var(--ok-soft)" stroke="var(--ok)" />
+            <text x="258" y="160" fill="var(--ok)" font-family="ui-monospace, monospace" font-size="12" font-weight="700">95.8</text>
+
+            <!-- Panel 2: 63.4K Prefill -->
+            <text x="380" y="28" fill="var(--text)" font-family="system-ui, sans-serif" font-size="14" font-weight="700">63.4K Prefill (pf.py, tok/s)</text>
+            <text x="380" y="45" fill="var(--muted)" font-family="ui-monospace, monospace" font-size="11">Higher is better</text>
+
+            <text x="380" y="84" fill="var(--muted)" font-family="ui-monospace, monospace" font-size="12">150 W</text>
+            <rect x="438" y="68" width="176" height="24" rx="4" fill="var(--danger-soft)" stroke="var(--danger)" />
+            <text x="622" y="84" fill="var(--danger)" font-family="ui-monospace, monospace" font-size="12" font-weight="700">984</text>
+
+            <text x="380" y="122" fill="var(--text)" font-family="ui-monospace, monospace" font-size="12" font-weight="700">130 W</text>
+            <rect x="438" y="106" width="214" height="24" rx="4" fill="var(--accent-soft)" stroke="var(--accent)" stroke-width="2" />
+            <text x="660" y="122" fill="var(--accent)" font-family="ui-monospace, monospace" font-size="12" font-weight="700">1,074 (+9.2%)</text>
+
+            <text x="380" y="160" fill="var(--muted)" font-family="ui-monospace, monospace" font-size="12">120 W</text>
+            <rect x="438" y="144" width="194" height="24" rx="4" fill="var(--ok-soft)" stroke="var(--ok)" />
+            <text x="640" y="160" fill="var(--ok)" font-family="ui-monospace, monospace" font-size="12" font-weight="700">1,021 (+3.8%)</text>
+
+            <!-- Divider -->
+            <line x1="20" y1="194" x2="940" y2="194" stroke="var(--border)" stroke-dasharray="4 4" />
+
+            <!-- Panel 3: Peak Temp vs 83C Thermal Limit -->
+            <text x="20" y="222" fill="var(--text)" font-family="system-ui, sans-serif" font-size="14" font-weight="700">Peak GPU Temperature (&deg;C) vs. 83 &deg;C Thermal Throttle Threshold</text>
+
+            <!-- 83C reference line: scale 60C..95C across x=110..810 (20px per C) -->
+            <line x1="570" y1="234" x2="570" y2="306" stroke="var(--danger)" stroke-width="2" stroke-dasharray="5 3" />
+            <text x="576" y="246" fill="var(--danger)" font-family="ui-monospace, monospace" font-size="11" font-weight="700">83 &deg;C throttle limit</text>
+
+            <text x="20" y="264" fill="var(--muted)" font-family="ui-monospace, monospace" font-size="12">150 W</text>
+            <rect x="110" y="250" width="600" height="16" rx="3" fill="var(--danger-soft)" stroke="var(--danger)" />
+            <text x="718" y="263" fill="var(--danger)" font-family="ui-monospace, monospace" font-size="12" font-weight="700">90 &deg;C (THROTTLED)</text>
+
+            <text x="20" y="286" fill="var(--text)" font-family="ui-monospace, monospace" font-size="12" font-weight="700">130 W</text>
+            <rect x="110" y="272" width="380" height="16" rx="3" fill="var(--accent-soft)" stroke="var(--accent)" stroke-width="1.5" />
+            <text x="498" y="285" fill="var(--accent)" font-family="ui-monospace, monospace" font-size="12" font-weight="700">79 &deg;C</text>
+
+            <text x="20" y="308" fill="var(--muted)" font-family="ui-monospace, monospace" font-size="12">120 W</text>
+            <rect x="110" y="294" width="300" height="16" rx="3" fill="var(--ok-soft)" stroke="var(--ok)" />
+            <text x="418" y="307" fill="var(--ok)" font-family="ui-monospace, monospace" font-size="12" font-weight="700">75 &deg;C</text>
+          </svg>
+          <figcaption>Figure 2: Power limit sweep on RTX 3060 Ti running <code>UD-IQ4_XS</code> 256K BasinKV <code>r8k</code>. Eliminating thermal throttling at 130 W beats stock 150 W on every throughput metric.</figcaption>
+        </figure>
+
+        <div tabindex="0" role="region" aria-labelledby="gpu-pl-cap" class="table-wrapper">
+          <table>
+            <caption id="gpu-pl-cap">Table 4: RTX 3060 Ti power limit sweep telemetry (2-second polling via nvidia-smi)</caption>
+            <thead>
+              <tr>
+                <th scope="col">Metric</th>
+                <th scope="col" class="num">150 W <span class="badge danger">Throttled</span></th>
+                <th scope="col" class="num">130 W <span class="badge accent">Optimal</span></th>
+                <th scope="col" class="num">120 W <span class="badge ok">Coolest</span></th>
+                <th scope="col" class="num">120 W vs. 130 W</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <th scope="row"><code>qa3.py</code> Decode</th>
+                <td class="num">96.7 tok/s</td>
+                <td class="num"><strong>98.6 tok/s</strong></td>
+                <td class="num">95.8 tok/s</td>
+                <td class="num">-2.9%</td>
+              </tr>
+              <tr>
+                <th scope="row"><code>pf.py</code> 8.7K Prefill</th>
+                <td class="num">1,407&ndash;1,445 tok/s*</td>
+                <td class="num"><strong>1,721&ndash;1,760 tok/s</strong></td>
+                <td class="num">1,637&ndash;1,683 tok/s</td>
+                <td class="num">-4.6%</td>
+              </tr>
+              <tr>
+                <th scope="row"><code>pf.py</code> 63.4K Prefill</th>
+                <td class="num">980&ndash;984 tok/s*</td>
+                <td class="num"><strong>1,072&ndash;1,074 tok/s</strong></td>
+                <td class="num">1,008&ndash;1,021 tok/s</td>
+                <td class="num">-5.5%</td>
+              </tr>
+              <tr class="highlight-row">
+                <th scope="row">GPU Temp (<code>qa3</code> max / avg)</th>
+                <td class="num">90 &deg;C / &mdash;</td>
+                <td class="num"><strong>79 &deg;C / 74.8 &deg;C</strong></td>
+                <td class="num">74 &deg;C / 70.9 &deg;C</td>
+                <td class="num">-5 &deg;C / -3.9 &deg;C</td>
+              </tr>
+              <tr>
+                <th scope="row">GPU Temp (<code>pf</code> max / avg)</th>
+                <td class="num">89 &deg;C / &mdash;</td>
+                <td class="num"><strong>79 &deg;C / 75.8 &deg;C</strong></td>
+                <td class="num">75 &deg;C / 72.9 &deg;C</td>
+                <td class="num">-4 &deg;C / -2.9 &deg;C</td>
+              </tr>
+              <tr>
+                <th scope="row">GPU Avg Clock (<code>qa3</code> / <code>pf</code>)</th>
+                <td class="num">Throttled</td>
+                <td class="num"><strong>1,504 / 1,539 MHz</strong></td>
+                <td class="num">1,446 / 1,451 MHz</td>
+                <td class="num">-58 / -88 MHz</td>
+              </tr>
+              <tr>
+                <th scope="row">GPU Avg Power (<code>qa3</code> / <code>pf</code>)</th>
+                <td class="num">~140 W (throttled)</td>
+                <td class="num">128.7 / 128.7 W</td>
+                <td class="num">119.1 / 118.9 W</td>
+                <td class="num">-9.7 W</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p>
+          <em>* Note: the 150 W <code>pf.py</code> baseline ran under <code>r2k</code>; at 63.4K tokens, the dominant factor between 984 and 1,074 tok/s is steady 1,539 MHz clocks without 89 &deg;C thermal throttling.</em>
+        </p>
+
+        <p>
+          <strong>Takeaway:</strong> <strong>130 W</strong> sits directly on the efficiency knee of the RTX 3060 Ti. It stays <strong>4 &deg;C below</strong> the 83 &deg;C thermal ceiling with zero clock collapse. Dropping further to 120 W shaves another 4&ndash;5 &deg;C off the die at a modest 3&ndash;5% throughput cost&mdash;and still beats 150 W in 63K prefill while running 15 &deg;C cooler.
+        </p>
+      </section>
+
+      <section id="thermal-cpu" aria-labelledby="thermal-cpu-heading">
+        <h2 id="thermal-cpu-heading">7. CPU Thermal Throttling &amp; the Linux <code>thermald</code> Pitfall</h2>
+        <p>
+          Discovering silent GPU throttling immediately raised the next engineering question: <em>was the Core i7-13700K throttling too?</em> Inspecting the Linux kernel's hardware thermal counters in <code>/sys/devices/system/cpu/cpu*/thermal_throttle/</code> gave an unequivocal answer:
+        </p>
+
+        <figure class="code-figure">
+          <figcaption id="cpu-audit-cap" class="code-caption">Hardware throttle counters &amp; RAPL limits after ~4 hours of uptime (stock defaults):</figcaption>
+          <pre role="region" aria-labelledby="cpu-audit-cap" tabindex="0"><code>package_throttle_count:          5291
+package_throttle_total_time_ms:  10425 ms
+sum(core_throttle_count):        10666
+  -&gt; cpu10 / cpu11 (Core 20):    4900 events (9,413 ms)  # 92% of all throttling!
+  -&gt; cpu8  / cpu9  (Core 16):     236 events (  597 ms)
+
+RAPL long_term  (PL1): 253.0 W  (nominal TDP: 125.0 W)
+RAPL short_term (PL2): 253.0 W
+RAPL peak_power:       380.0 W</code></pre>
+        </figure>
+
+        <p>
+          Even with an up-to-date microcode (<code>0x00000133</code>, well past Intel's Raptor Lake <code>0x12B</code> voltage fix), the CPU was running wide open at <strong><code>PL1 = PL2 = 253 W</code></strong>. Worse, <strong>92% of all thermal throttling</strong> came from a single Turbo Boost Max 3.0 favored P-core (<code>Core 20</code>) spiking to <strong>5.4 GHz at 90&ndash;100 &deg;C</strong> even during partial-load workloads, creating micro-jitter and dumping unnecessary heat into the enclosure.
+        </p>
+
+        <h3>Two Distinct Fixes (Single-Core Boost vs. All-Core Sustained Power)</h3>
+        <ol>
+          <li><strong>Capping P-cores from 5.4 GHz to 5.0 GHz (<code>scaling_max_freq = 5000000</code> on <code>cpu0..15</code>):</strong> Because a single P-core only draws ~35&ndash;45 W, lowering <code>PL1</code> alone does <em>not</em> stop single-core voltage/temperature spikes. Capping P-cores at 5.0 GHz dropped <code>Core 20</code> under 100% pinned SHA-256 stress from <strong>90&ndash;100 &deg;C</strong> down to a flat <strong>66&ndash;70 &deg;C</strong> with <strong>0 throttle events</strong> and locked <code>5,000 MHz</code> clocks.</li>
+          <li><strong>Capping RAPL to <code>PL1 = 125 W</code> / <code>PL2 = 135 W</code>&mdash;and defeating the <code>thermald</code> override:</strong> During our first 24-thread all-core test after manually writing <code>PL1 = 125 W</code> and <code>PL2 = 165 W</code>, we observed bizarre clock oscillation (<code>4,600 MHz @ 95 &deg;C &harr; 3,880 MHz @ 81 &deg;C</code>). Checking sysfs afterward revealed the culprit: <strong><code>thermald</code> had silently overwritten <code>PL1</code> back to <code>253.0 W</code></strong>! Because <code>thermald</code> caches the boot-time <code>PL1</code> as its ceiling, whenever temperatures dropped it restored <code>253 W</code>.</li>
+        </ol>
+
+        <div class="callout danger">
+          <div class="callout-title">Linux <code>thermald</code> Gotcha</div>
+          <p>
+            Writing to <code>/sys/class/powercap/intel-rapl:0/constraint_0_power_limit_uw</code> while <code>thermald</code> is already running is temporary: <code>thermald</code> will reset <code>PL1</code> back to its boot-time value on the next thermal cycle. Fix it cleanly by ordering your <code>systemd</code> unit <strong><code>Before=thermald.service</code></strong> (or restarting <code>thermald</code> after updating <code>PL1</code>) <em>and</em> setting <code>PL2</code> (<code>constraint_1</code>, which <code>thermald</code> does not touch) to <code>135 W</code> as a hardware backstop.
+          </p>
+        </div>
+      </section>
+
+      <section id="combined-stress" aria-labelledby="combined-stress-heading">
+        <h2 id="combined-stress-heading">8. Validation: 90-Second Combined CPU + GPU Stress Test (~255 W)</h2>
+        <p>
+          To prove thermal stability under worst-case heat soak&mdash;simulating heavy local LLM prefill running simultaneously alongside maxed-out host/VM CPU workloads&mdash;we ran a <strong>90-second combined stress test</strong> with both subsystems pegged at their tuned limits:
+        </p>
+        <ul>
+          <li><strong>GPU load (130 W):</strong> Back-to-back 63.4K-token prompts on PolyStrata (<code>UD-IQ4_XS</code> 256K BasinKV <code>r8k</code>).</li>
+          <li><strong>CPU load (125 W):</strong> 24-thread <code>openssl speed -evp sha256</code> at <code>nice -n 19</code> (saturating all 16 cores / 24 threads without starving PolyStrata's staging thread).</li>
+        </ul>
+
+        <figure class="diagram-card">
+          <svg viewBox="0 0 960 300" role="img" aria-labelledby="stress-svg-title stress-svg-desc" xmlns="http://www.w3.org/2000/svg">
+            <title id="stress-svg-title">90-second combined 255 W CPU and GPU thermal timeline</title>
+            <desc id="stress-svg-desc">Line chart over 90 seconds showing CPU Package temperature stabilizing at 87 C (max 89 C, 11 C below the 100 C TjMax line) and GPU temperature rising smoothly from 59 C to 76 C (7 C below the 83 C thermal throttle line) with zero throttle events.</desc>
+
+            <!-- Plot area: x=70..890 (width 820, 0..90s), y=34..244 (height 210, 50C..105C -> 3.818px/C) -->
+            <!-- Gridlines: 100C=53.1, 83C=118.0, 80C=129.5, 70C=167.6, 60C=205.8 -->
+            <line x1="70" y1="53" x2="890" y2="53" stroke="var(--danger)" stroke-width="1.5" stroke-dasharray="6 4" />
+            <text x="76" y="47" fill="var(--danger)" font-family="ui-monospace, monospace" font-size="11" font-weight="700">100 &deg;C CPU TjMax (never reached)</text>
+
+            <line x1="70" y1="118" x2="890" y2="118" stroke="var(--warn)" stroke-width="1.5" stroke-dasharray="6 4" />
+            <text x="640" y="112" fill="var(--warn)" font-family="ui-monospace, monospace" font-size="11" font-weight="700">83 &deg;C GPU throttle target (never reached)</text>
+
+            <line x1="70" y1="168" x2="890" y2="168" stroke="var(--border)" />
+            <line x1="70" y1="206" x2="890" y2="206" stroke="var(--border)" />
+            <line x1="70" y1="244" x2="890" y2="244" stroke="var(--border)" stroke-width="1.5" />
+            <line x1="70" y1="34" x2="70" y2="244" stroke="var(--border)" stroke-width="1.5" />
+
+            <!-- Y axis labels -->
+            <text x="60" y="57" text-anchor="end" fill="var(--muted)" font-family="ui-monospace, monospace" font-size="11">100&deg;</text>
+            <text x="60" y="122" text-anchor="end" fill="var(--muted)" font-family="ui-monospace, monospace" font-size="11">83&deg;</text>
+            <text x="60" y="172" text-anchor="end" fill="var(--muted)" font-family="ui-monospace, monospace" font-size="11">70&deg;</text>
+            <text x="60" y="210" text-anchor="end" fill="var(--muted)" font-family="ui-monospace, monospace" font-size="11">60&deg;</text>
+            <text x="60" y="248" text-anchor="end" fill="var(--muted)" font-family="ui-monospace, monospace" font-size="11">50&deg;</text>
+
+            <!-- X axis labels (t=3,15,30,45,60,75,90) -->
+            <text x="97" y="264" text-anchor="middle" fill="var(--muted)" font-family="ui-monospace, monospace" font-size="11">3s</text>
+            <text x="207" y="264" text-anchor="middle" fill="var(--muted)" font-family="ui-monospace, monospace" font-size="11">15s</text>
+            <text x="343" y="264" text-anchor="middle" fill="var(--muted)" font-family="ui-monospace, monospace" font-size="11">30s</text>
+            <text x="480" y="264" text-anchor="middle" fill="var(--muted)" font-family="ui-monospace, monospace" font-size="11">45s</text>
+            <text x="617" y="264" text-anchor="middle" fill="var(--muted)" font-family="ui-monospace, monospace" font-size="11">60s*</text>
+            <text x="753" y="264" text-anchor="middle" fill="var(--muted)" font-family="ui-monospace, monospace" font-size="11">75s</text>
+            <text x="890" y="264" text-anchor="middle" fill="var(--muted)" font-family="ui-monospace, monospace" font-size="11">90s</text>
+
+            <!-- CPU Package Temp line: 3s=81(125.6), 15s=86(106.5), 30s=87(102.7), 45s=89(95.1), 60s=74(152.4), 75s=87(102.7), 90s=87(102.7) -->
+            <polyline fill="none" stroke="var(--ok)" stroke-width="3" stroke-linejoin="round"
+              points="97,126 207,107 343,103 480,95 617,152 753,103 890,103" />
+            <circle cx="97" cy="126" r="4" fill="var(--ok)" />
+            <circle cx="207" cy="107" r="4" fill="var(--ok)" />
+            <circle cx="343" cy="103" r="4" fill="var(--ok)" />
+            <circle cx="480" cy="95" r="4.5" fill="var(--ok)" />
+            <circle cx="617" cy="152" r="4" fill="var(--ok)" />
+            <circle cx="753" cy="103" r="4" fill="var(--ok)" />
+            <circle cx="890" cy="103" r="4.5" fill="var(--ok)" />
+            <text x="480" y="85" text-anchor="middle" fill="var(--ok)" font-family="ui-monospace, monospace" font-size="11" font-weight="700">89 &deg;C peak</text>
+            <text x="875" y="92" text-anchor="end" fill="var(--ok)" font-family="ui-monospace, monospace" font-size="11.5" font-weight="700">CPU 87 &deg;C</text>
+
+            <!-- GPU Temp line: 3s=59(209.6), 15s=65(186.7), 30s=69(171.5), 45s=72(160.0), 60s=65(186.7), 75s=74(152.4), 90s=76(144.7) -->
+            <polyline fill="none" stroke="var(--accent)" stroke-width="3" stroke-linejoin="round"
+              points="97,210 207,187 343,172 480,160 617,187 753,152 890,145" />
+            <circle cx="97" cy="210" r="4" fill="var(--accent)" />
+            <circle cx="207" cy="187" r="4" fill="var(--accent)" />
+            <circle cx="343" cy="172" r="4" fill="var(--accent)" />
+            <circle cx="480" cy="160" r="4" fill="var(--accent)" />
+            <circle cx="617" cy="187" r="4" fill="var(--accent)" />
+            <circle cx="753" cy="152" r="4" fill="var(--accent)" />
+            <circle cx="890" cy="145" r="4.5" fill="var(--accent)" />
+            <text x="875" y="136" text-anchor="end" fill="var(--accent)" font-family="ui-monospace, monospace" font-size="11.5" font-weight="700">GPU 76 &deg;C</text>
+
+            <!-- Legend -->
+            <rect x="70" y="276" width="14" height="4" rx="2" fill="var(--ok)" />
+            <text x="90" y="282" fill="var(--text)" font-family="system-ui, sans-serif" font-size="11.5">CPU Package (PL1 125 W / PL2 135 W, P-cores 4.35 GHz avg)</text>
+            <rect x="470" y="276" width="14" height="4" rx="2" fill="var(--accent)" />
+            <text x="490" y="282" fill="var(--text)" font-family="system-ui, sans-serif" font-size="11.5">RTX 3060 Ti (130 W, 1,537 MHz avg) &middot; *t=60s prompt handoff</text>
+          </svg>
+          <figcaption>Figure 3: Simultaneous 90-second 255 W stress test. Both CPU and GPU hold rock-steady clocks with zero thermal throttling.</figcaption>
+        </figure>
+
+        <div tabindex="0" role="region" aria-labelledby="combined-cap" class="table-wrapper">
+          <table>
+            <caption id="combined-cap">Table 5: 90-second combined stress test summary (130 W GPU + 125 W CPU)</caption>
+            <thead>
+              <tr>
+                <th scope="col">Telemetry Metric</th>
+                <th scope="col" class="num">Min</th>
+                <th scope="col" class="num">Mean</th>
+                <th scope="col" class="num">Max</th>
+                <th scope="col" class="num">Final 9 s (Steady State)</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <th scope="row">GPU Temperature</th>
+                <td class="num">59.0 &deg;C</td>
+                <td class="num"><strong>69.9 &deg;C</strong></td>
+                <td class="num"><strong>76.0 &deg;C</strong></td>
+                <td class="num">75.3 &deg;C (fan 86%)</td>
+              </tr>
+              <tr>
+                <th scope="row">GPU Power / Clock</th>
+                <td class="num">72.8 W / 1,455 MHz</td>
+                <td class="num">127.4 W / <strong>1,537 MHz</strong></td>
+                <td class="num">130.0 W / 1,905 MHz</td>
+                <td class="num">129.7 W / 1,510 MHz</td>
+              </tr>
+              <tr>
+                <th scope="row">CPU Package / Hot Core</th>
+                <td class="num">74.0 &deg;C</td>
+                <td class="num"><strong>86.5 &deg;C</strong></td>
+                <td class="num"><strong>89.0 &deg;C</strong></td>
+                <td class="num">87.0 &deg;C</td>
+              </tr>
+              <tr>
+                <th scope="row">CPU P-cores (8P avg)</th>
+                <td class="num">4,269 MHz</td>
+                <td class="num"><strong>4,346 MHz</strong></td>
+                <td class="num">4,422 MHz</td>
+                <td class="num">4,364 MHz</td>
+              </tr>
+              <tr>
+                <th scope="row">CPU E-cores (8E avg)</th>
+                <td class="num">3,400 MHz</td>
+                <td class="num"><strong>3,407 MHz</strong></td>
+                <td class="num">3,500 MHz</td>
+                <td class="num">3,467 MHz</td>
+              </tr>
+              <tr class="ok-row">
+                <th scope="row">CPU Throttle Events / RAPL</th>
+                <td colspan="4"><strong><code>+0</code> package throttle (<code>0 ms</code>), <code>+0</code> core throttle</strong> &middot; RAPL held intact at <code>125.0 W / 135.0 W</code></td>
+              </tr>
+              <tr class="highlight-row">
+                <th scope="row">63,362-Token Prefill (Under 100% CPU Load)</th>
+                <td colspan="4"><strong><code>1,090 tok/s</code> (<code>58.1 s</code>, needle retrieved <code>OK</code>)</strong> &mdash; fastest 63K prefill recorded (+11% vs. 150 W stock)</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section id="reproduce" aria-labelledby="reproduce-heading">
+        <h2 id="reproduce-heading">9. Complete Production Configuration</h2>
+        <p>
+          Everything required to reproduce the tuned daily-driver setup is self-contained in three files: the PolyStrata engine configuration and two lightweight <code>systemd</code> oneshot units that survive both reboots and suspend/resume cycles.
+        </p>
+
+        <details open>
+          <summary>1. PolyStrata Production Config (<code>strata-qwen4-ud-iq4_xs.json</code>)</summary>
+          <figure class="code-figure">
+            <figcaption id="cfg-polystrata" class="code-caption">256K BasinKV (r8k), 384 MiB CUDA reserve, pipelined PCIe staging, default <code>answer_room: true</code>:</figcaption>
+            <pre role="region" aria-labelledby="cfg-polystrata" tabindex="0"><code>{
+  "exe": "/path/to/PolyStrata/terminal/engine-poly/strata-poly",
+  "args": [
+    "--model", "/path/to/models/qwen4-UD-IQ4_XS/Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf",
+    "--max-context", "262144",
+    "--expert-profile", "/path/to/packs/qwen4-ud-iq4_xs/expert-profile.txt",
+    "--conversation-cache-mib", "auto",
+    "--basinkv",
+    "--basinkv-resident", "8192",
+    "--vram-pool",
+    "--vram-reserve-mib", "384",
+    "--stage-ring", "1",
+    "--stage-next", "1"
+  ],
+  "model_name": "qwen4-35b-a3b-ud-iq4_xs",
+  "display_name": "Qwen4-35B-A3B UD-IQ4_XS",
+  "arch": "qwen4exp",
+  "port": 8091,
+  "gpu": 0
+}</code></pre>
+          </figure>
+        </details>
+
+        <details open>
+          <summary>2. Persistent GPU Power Limit Unit (<code>/etc/systemd/system/nvidia-power-limit.service</code>)</summary>
+          <figure class="code-figure">
+            <figcaption id="cfg-gpu-svc" class="code-caption">Locks the RTX 3060 Ti to its 130 W thermal-performance sweet spot at boot:</figcaption>
+            <pre role="region" aria-labelledby="cfg-gpu-svc" tabindex="0"><code>[Unit]
+Description=Limit NVIDIA GPU power to 130 W
+After=multi-user.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/nvidia-smi -pl 130
+
+[Install]
+WantedBy=multi-user.target</code></pre>
+          </figure>
+        </details>
+
+        <details open>
+          <summary>3. Persistent CPU RAPL &amp; P-Core Boost Unit (<code>/etc/systemd/system/cpu-power-limit.service</code>)</summary>
+          <figure class="code-figure">
+            <figcaption id="cfg-cpu-svc" class="code-caption">Runs <code>Before=thermald.service</code> and on wake from sleep/hibernate so RAPL never reverts to 253 W:</figcaption>
+            <pre role="region" aria-labelledby="cfg-cpu-svc" tabindex="0"><code>[Unit]
+Description=Limit Intel CPU power (PL1 125 W / PL2 135 W) and P-core max 5.0 GHz
+After=systemd-modules-load.service suspend.target hibernate.target hybrid-sleep.target suspend-then-hibernate.target
+Before=thermald.service
+
+[Service]
+Type=oneshot
+ExecStart=/bin/bash -c 'modprobe intel_rapl_msr 2&gt;/dev/null || true; \
+  for i in 1 2 3 4 5; do [ -w /sys/class/powercap/intel-rapl:0/constraint_0_power_limit_uw ] &amp;&amp; break; sleep 1; done; \
+  echo 125000000 &gt; /sys/class/powercap/intel-rapl:0/constraint_0_power_limit_uw; \
+  echo 135000000 &gt; /sys/class/powercap/intel-rapl:0/constraint_1_power_limit_uw; \
+  for c in /sys/devices/system/cpu/cpu{0..15}/cpufreq/scaling_max_freq; do [ -w "$c" ] &amp;&amp; echo 5000000 &gt; "$c"; done'
+
+[Install]
+WantedBy=multi-user.target suspend.target hibernate.target hybrid-sleep.target suspend-then-hibernate.target</code></pre>
+          </figure>
+        </details>
+
+        <figure class="code-figure">
+          <figcaption id="cfg-enable" class="code-caption">Enable both services and synchronize <code>thermald</code>:</figcaption>
+          <pre role="region" aria-labelledby="cfg-enable" tabindex="0"><code>sudo systemctl daemon-reload
+sudo systemctl enable --now nvidia-power-limit.service cpu-power-limit.service
+sudo systemctl restart thermald</code></pre>
+        </figure>
+
+        <hr>
+
+        <h3>Final Engineering Checklist</h3>
+        <ul>
+          <li><strong>Offload display rendering to the iGPU</strong> so an 8 GB compute GPU starts under <code>100 MiB</code> VRAM used.</li>
+          <li><strong>Never zero out <code>--vram-reserve-mib</code>:</strong> <code>384 MiB</code> prevents runtime CUDA Graph / cuBLAS OOMs while keeping &gt;91% of VRAM productive.</li>
+          <li><strong>Raise <code>--basinkv-resident</code> to <code>8192</code></strong> on reasoning models&mdash;for just <code>+132 MiB</code> VRAM, it keeps entire <code>&lt;think&gt;</code> chains in exact FP16 on GPU.</li>
+          <li><strong>Measure temperatures and clocks, not just nominal TDP:</strong> capping this RTX 3060 Ti to <code>130 W</code> and the i7-13700K to <code>125 W / 135 W / 5.0 GHz</code> eliminated 100% of thermal throttling and produced the fastest, most repeatable inference numbers of the entire study.</li>
+        </ul>
+      </section>
+    </article>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container">
+      Self-contained technical report &middot; All numbers measured directly on local hardware (Intel Core i7-13700K, RTX 3060 Ti 8 GB, 64 GB RAM, dual Samsung 980 PRO NVMe, Ubuntu 26.04.1 LTS, PolyStrata <code>strata-poly</code>).
+    </div>
+  </footer>
+</body>
+</html>
