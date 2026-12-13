@@ -1,0 +1,156 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 475" width="960" height="475" role="img" aria-labelledby="title desc">
+  <title id="title">Definitive 3-tier VRAM, RAM, and NVMe SSD allocation for UD-IQ4_XS 256K BasinKV r8k</title>
+  <desc id="desc">Proportional stacked allocation diagram across GPU VRAM (8,192 MiB holding core weights, 2,319 routed experts in 3,780 MiB, 356.6 MiB BasinKV 256K GPU tier, and 384 MiB CUDA reserve), System RAM (61 GiB usable holding 8,177 cold experts in 14.8 GiB pinned pool, 2.79 GiB BasinKV 256K int8 reserve, and 8.0 GiB conversation cache), and NVMe SSD (20.52 GB Shard 1 loaded at startup and 11.52 GB Shard 2 PLE memory-mapped on demand).</desc>
+  <style>
+    :root {
+      --canvas: #ffffff;
+      --bg: #f8f9fb;
+      --surface-alt: #f0f3f7;
+      --border: #cfd8e3;
+      --text: #161c26;
+      --muted: #526072;
+      --accent: #0d5bd9;
+      --accent-soft: #e8f1ff;
+      --ok: #0f7640;
+      --ok-soft: #e7f6ee;
+      --warn: #9a5500;
+      --warn-soft: #fff4e0;
+      --purple: #6e40c9;
+      --purple-soft: #f2ecff;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --canvas: #0d1117;
+        --bg: #161b22;
+        --surface-alt: #1d2430;
+        --border: #30363d;
+        --text: #e6edf3;
+        --muted: #93a1b5;
+        --accent: #58a6ff;
+        --accent-soft: #162945;
+        --ok: #3fb950;
+        --ok-soft: #122d1e;
+        --warn: #f0a83a;
+        --warn-soft: #33240d;
+        --purple: #b392f0;
+        --purple-soft: #261b42;
+      }
+    }
+    .canvas { fill: var(--canvas); }
+    .tier { fill: var(--bg); stroke: var(--border); stroke-width: 1.5; }
+    .seg-core { fill: var(--surface-alt); stroke: var(--border); }
+    .seg-exp { fill: var(--accent-soft); stroke: var(--accent); }
+    .seg-kv { fill: var(--ok-soft); stroke: var(--ok); }
+    .seg-res { fill: var(--warn-soft); stroke: var(--warn); }
+    .seg-conv { fill: var(--purple-soft); stroke: var(--purple); }
+    .t-main { fill: var(--text); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    .t-mono { fill: var(--text); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+    .t-muted { fill: var(--muted); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+    .t-accent { fill: var(--accent); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-weight: 700; }
+    .t-ok { fill: var(--ok); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-weight: 700; }
+    .t-warn { fill: var(--warn); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-weight: 700; }
+    .t-purple { fill: var(--purple); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-weight: 700; }
+  </style>
+  <defs>
+    <marker id="arr-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--accent)" />
+    </marker>
+    <marker id="arr-g" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--ok)" />
+    </marker>
+    <marker id="arr-m" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--muted)" />
+    </marker>
+  </defs>
+
+  <rect class="canvas" x="0" y="0" width="960" height="475" rx="12" />
+
+  <!-- TIER 1: GPU VRAM (total bar width = 892px from x=34 to x=926, representing 8,192 MiB) -->
+  <rect class="tier" x="18" y="16" width="924" height="128" rx="10" stroke="var(--accent)" />
+  <text class="t-accent" x="34" y="38" font-size="12">TIER 1 · GPU VRAM (RTX 3060 Ti — 8,192 MiB / 8.0 GiB · 130 W)</text>
+  <text class="t-muted" x="926" y="38" text-anchor="end" font-size="11">Peak active: 7,458–7,490 MiB</text>
+
+  <!-- Proportional segments: 3593.4 -> 391px | 3780 -> 412px | 356.6 -> 39px | 384 -> 42px | 78 -> 8px (sum=892) -->
+  <rect class="seg-core" x="34" y="48" width="391" height="32" rx="4" />
+  <text class="t-mono" x="229" y="68" text-anchor="middle" font-size="11" font-weight="700">Core + GDN + Attn (3,593 MiB · 43.9%)</text>
+
+  <rect class="seg-exp" x="425" y="48" width="412" height="32" rx="4" />
+  <text class="t-accent" x="631" y="68" text-anchor="middle" font-size="11">2,319 / 10,496 Hot Experts (3,780 MiB · 46.1%)</text>
+
+  <rect class="seg-kv" x="837" y="48" width="39" height="32" rx="3" />
+  <text class="t-ok" x="856" y="68" text-anchor="middle" font-size="9.5">KV</text>
+
+  <rect class="seg-res" x="876" y="48" width="42" height="32" rx="3" />
+  <text class="t-warn" x="897" y="68" text-anchor="middle" font-size="9.5">Rsv</text>
+
+  <rect class="seg-core" x="918" y="48" width="8" height="32" rx="2" />
+
+  <!-- VRAM Callout Badges -->
+  <rect class="seg-kv" x="34" y="90" width="548" height="42" rx="6" />
+  <text class="t-ok" x="44" y="108" font-size="11">BasinKV 256K GPU Tier: 356.6 MiB (4.4%)</text>
+  <text class="t-muted" x="44" y="124" font-size="10.5">176.0 MiB FP16 Hot Slab (8,192 tok) + 178.8 MiB QuEST Index (256K) + 1.8 MiB meta</text>
+
+  <rect class="seg-res" x="594" y="90" width="332" height="42" rx="6" />
+  <text class="t-warn" x="604" y="108" font-size="11">CUDA Reserve 384 MiB + Idle 78 MiB (5.6%)</text>
+  <text class="t-muted" x="604" y="124" font-size="10.5">CUDA Graphs &amp; cuBLAS; trims experts 2319→2303 if tight</text>
+
+  <!-- PCIe Transfer Arrows (Tier 1 <-> Tier 2) -->
+  <line x1="280" y1="146" x2="280" y2="174" stroke="var(--accent)" stroke-width="2" marker-start="url(#arr-a)" marker-end="url(#arr-a)" />
+  <text class="t-accent" x="290" y="164" font-size="10.5">PCIe 4.0 x16 DMA (23.6 GB/s): 122.8 MiB/tok missed experts (5.46 ms)</text>
+
+  <line x1="760" y1="146" x2="760" y2="174" stroke="var(--ok)" stroke-width="2" stroke-dasharray="4 3" marker-start="url(#arr-g)" marker-end="url(#arr-g)" />
+  <text class="t-ok" x="770" y="164" font-size="10.5">UVA int8 fetch (&gt;8K tok)</text>
+
+  <!-- TIER 2: SYSTEM RAM (bar width = 892px representing 61 GiB usable) -->
+  <rect class="tier" x="18" y="178" width="924" height="128" rx="10" />
+  <text class="t-mono" x="34" y="200" font-size="12" font-weight="700">TIER 2 · SYSTEM RAM (64 GB DDR — 61.0 GiB usable)</text>
+  <text class="t-muted" x="926" y="200" text-anchor="end" font-size="11">Zero swap needed for inference</text>
+
+  <!-- Proportional segments: 14.8 GiB -> 216px | 2.79 GiB -> 41px | 8.0 GiB -> 117px | 35.41 GiB -> 518px (sum=892) -->
+  <rect class="seg-exp" x="34" y="210" width="216" height="32" rx="4" />
+  <text class="t-accent" x="142" y="230" text-anchor="middle" font-size="11">14.8 GiB Cold Experts</text>
+
+  <rect class="seg-kv" x="250" y="210" width="41" height="32" rx="3" />
+  <text class="t-ok" x="270" y="230" text-anchor="middle" font-size="9.5">KV</text>
+
+  <rect class="seg-conv" x="291" y="210" width="117" height="32" rx="4" />
+  <text class="t-purple" x="349" y="230" text-anchor="middle" font-size="10.5">Conv 8.0 GiB</text>
+
+  <rect class="seg-core" x="408" y="210" width="518" height="32" rx="4" />
+  <text class="t-muted" x="667" y="230" text-anchor="middle" font-size="11">Free RAM + OS Page Cache (~35.4 GiB · 58.0%)</text>
+
+  <!-- RAM Callout Badges -->
+  <rect class="seg-exp" x="34" y="252" width="338" height="42" rx="6" />
+  <text class="t-accent" x="44" y="270" font-size="11">8,177 Cold Experts Outside VRAM (14.8 GiB)</text>
+  <text class="t-muted" x="44" y="286" font-size="10.5">9,160 pinned RAM slots (1.6 s load); 0 SSD I/O on decode</text>
+
+  <rect class="seg-kv" x="384" y="252" width="290" height="42" rx="6" />
+  <text class="t-ok" x="394" y="270" font-size="11">256K KV Context Reserve: 2,860 MiB</text>
+  <text class="t-muted" x="394" y="286" font-size="10.5">Pinned int8 history for 262,144 tok × 11 attn layers</text>
+
+  <rect class="seg-conv" x="686" y="252" width="240" height="42" rx="6" />
+  <text class="t-purple" x="696" y="270" font-size="11">Conversation Cache: 8 GiB</text>
+  <text class="t-muted" x="696" y="286" font-size="10.5">Auto-sized · up to 4 parked chats</text>
+
+  <!-- SSD -> RAM Transfer Arrows -->
+  <line x1="250" y1="310" x2="250" y2="338" stroke="var(--accent)" stroke-width="2" marker-start="url(#arr-a)" />
+  <text class="t-accent" x="260" y="328" font-size="10.5">Startup load once (4.6–6.5 s): 0 experts read from SSD at runtime</text>
+
+  <line x1="715" y1="310" x2="715" y2="338" stroke="var(--muted)" stroke-width="2" stroke-dasharray="4 3" marker-start="url(#arr-m)" />
+  <text class="t-muted" x="725" y="328" font-size="10.5">mmap on-demand (OS page cache)</text>
+
+  <!-- TIER 3: NVMe SSD -->
+  <rect class="tier" x="18" y="342" width="924" height="118" rx="10" />
+  <text class="t-mono" x="34" y="364" font-size="12" font-weight="700">TIER 3 · NVMe SSD STORAGE (2× Samsung 980 PRO 1 TB — 30 GB UD-IQ4_XS GGUF)</text>
+  <text class="t-muted" x="926" y="364" text-anchor="end" font-size="11">Shared Shard 2 across IQ4 &amp; IQ2</text>
+
+  <rect class="seg-exp" x="34" y="376" width="560" height="70" rx="6" />
+  <text class="t-accent" x="46" y="396" font-size="12">Shard 1: 20.52 GB — Core Weights + All 10,496 Routed Experts</text>
+  <text class="t-mono" x="46" y="415" font-size="11">Streamed sequentially at startup into GPU VRAM (2,319) + Host Pinned RAM (8,177 / 9,160 slots).</text>
+  <text class="t-muted" x="46" y="433" font-size="10.5">Runtime SSD expert I/O = 0 bytes/sec after initial 6.5 s model load.</text>
+
+  <rect class="seg-core" x="606" y="376" width="320" height="70" rx="6" />
+  <text class="t-mono" x="618" y="396" font-size="12" font-weight="700">Shard 2: 11.52 GB — PLE Table</text>
+  <text class="t-muted" x="618" y="415" font-size="10.5">Per-Layer Embeddings kept memory-mapped</text>
+  <text class="t-muted" x="618" y="433" font-size="10.5">(mmap) · 0 MiB VRAM / 0 MiB pinned RAM.</text>
+</svg>

@@ -45,6 +45,11 @@
         --danger-soft-light: #fdeceb;
         --danger-soft-dark: #38181a;
 
+        --purple-light: #6e40c9;
+        --purple-dark: #b392f0;
+        --purple-soft-light: #f2ecff;
+        --purple-soft-dark: #261b42;
+
         --code-bg-light: #f2f5f9;
         --code-bg-dark: #11161d;
         --code-text-light: #1c2430;
@@ -65,6 +70,8 @@
         --warn-soft: var(--warn-soft-light);
         --danger: var(--danger-light);
         --danger-soft: var(--danger-soft-light);
+        --purple: var(--purple-light);
+        --purple-soft: var(--purple-soft-light);
         --code-bg: var(--code-bg-light);
         --code-text: var(--code-text-light);
 
@@ -96,6 +103,8 @@
           --warn-soft: var(--warn-soft-dark);
           --danger: var(--danger-dark);
           --danger-soft: var(--danger-soft-dark);
+          --purple: var(--purple-dark);
+          --purple-soft: var(--purple-soft-dark);
           --code-bg: var(--code-bg-dark);
           --code-text: var(--code-text-dark);
         }
@@ -118,6 +127,8 @@
           --warn-soft: light-dark(var(--warn-soft-light), var(--warn-soft-dark));
           --danger: light-dark(var(--danger-light), var(--danger-dark));
           --danger-soft: light-dark(var(--danger-soft-light), var(--danger-soft-dark));
+          --purple: light-dark(var(--purple-light), var(--purple-dark));
+          --purple-soft: light-dark(var(--purple-soft-light), var(--purple-soft-dark));
           --code-bg: light-dark(var(--code-bg-light), var(--code-bg-dark));
           --code-text: light-dark(var(--code-text-light), var(--code-text-dark));
         }
@@ -779,6 +790,81 @@
             On an 8,192 MiB card, every 500 MiB occupied by desktop compositors, browser tabs, or Electron apps directly evicts ~300&ndash;500 cached MoE experts from VRAM. Running the desktop exclusively on the Intel UHD 770 reduced idle RTX 3060 Ti consumption to <strong>78 MiB</strong> (driver/CUDA context overhead only), leaving <strong>~8,114 MiB</strong> of contiguous headroom for PolyStrata.
           </p>
         </div>
+
+        <figure class="diagram-card">
+          <svg viewBox="0 0 960 375" role="img" aria-labelledby="setup-svg-title setup-svg-desc" xmlns="http://www.w3.org/2000/svg">
+            <title id="setup-svg-title">Test workstation hardware topology for Qwen4-35B local inference</title>
+            <desc id="setup-svg-desc">Workstation diagram showing Intel Core i7-13700K with UHD 770 iGPU offloading the Linux desktop display, NVIDIA RTX 3060 Ti 8 GB dedicated to compute over PCIe Gen4 x16 at 23.6 GB/s, 64 GB DDR RAM holding pinned experts and BasinKV history, dual Samsung 980 PRO NVMe SSDs, and the Ubuntu 26.04.1 LTS / CUDA 13 / PolyStrata software stack.</desc>
+            <defs>
+              <marker id="arr-setup-acc" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--accent)" />
+              </marker>
+              <marker id="arr-setup-ok" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--ok)" />
+              </marker>
+              <marker id="arr-setup-mut" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--muted)" />
+              </marker>
+            </defs>
+
+            <rect x="18" y="18" width="415" height="156" rx="10" fill="var(--bg)" stroke="var(--border)" stroke-width="1.5" />
+            <text x="34" y="40" fill="var(--muted)" font-family="ui-monospace, monospace" font-size="11" font-weight="700">HOST PROCESSOR &amp; DISPLAY OFFLOAD</text>
+            <text x="34" y="61" fill="var(--text)" font-family="system-ui, sans-serif" font-size="15" font-weight="700">Intel Core i7-13700K (16C / 24T)</text>
+            <text x="34" y="79" fill="var(--muted)" font-family="ui-monospace, monospace" font-size="11">8 P-cores + 8 E-cores &middot; 17 MoE routing threads</text>
+            <rect x="34" y="90" width="232" height="24" rx="5" fill="var(--ok-soft)" stroke="var(--ok)" />
+            <text x="44" y="106" fill="var(--ok)" font-family="ui-monospace, monospace" font-size="10.5" font-weight="700">Tuned: PL1 125 W / PL2 135 W / 5.0 GHz</text>
+
+            <rect x="34" y="122" width="174" height="40" rx="6" fill="var(--surface-alt)" stroke="var(--border)" />
+            <text x="44" y="139" fill="var(--text)" font-family="ui-monospace, monospace" font-size="11" font-weight="700">Intel UHD 770 iGPU</text>
+            <text x="44" y="154" fill="var(--muted)" font-family="ui-monospace, monospace" font-size="10">Integrated graphics</text>
+
+            <line x1="212" y1="142" x2="246" y2="142" stroke="var(--ok)" stroke-width="2" marker-end="url(#arr-setup-ok)" />
+
+            <rect x="252" y="122" width="166" height="40" rx="6" fill="var(--ok-soft)" stroke="var(--ok)" />
+            <text x="262" y="139" fill="var(--ok)" font-family="ui-monospace, monospace" font-size="11" font-weight="700">Linux Desktop UI</text>
+            <text x="262" y="154" fill="var(--muted)" font-family="ui-monospace, monospace" font-size="10">Compositor offloaded</text>
+
+            <line x1="439" y1="96" x2="521" y2="96" stroke="var(--accent)" stroke-width="2.5" marker-start="url(#arr-setup-acc)" marker-end="url(#arr-setup-acc)" />
+            <text x="480" y="74" text-anchor="middle" fill="var(--accent)" font-family="ui-monospace, monospace" font-size="11" font-weight="700">PCIe 4.0 x16</text>
+            <text x="480" y="88" text-anchor="middle" fill="var(--text)" font-family="ui-monospace, monospace" font-size="11" font-weight="700">23.6 GB/s</text>
+            <text x="480" y="114" text-anchor="middle" fill="var(--muted)" font-family="ui-monospace, monospace" font-size="10">Pinned DMA</text>
+            <text x="480" y="127" text-anchor="middle" fill="var(--muted)" font-family="ui-monospace, monospace" font-size="10">+ UVA int8</text>
+
+            <rect x="527" y="18" width="415" height="156" rx="10" fill="var(--bg)" stroke="var(--accent)" stroke-width="2" />
+            <text x="543" y="40" fill="var(--accent)" font-family="ui-monospace, monospace" font-size="11" font-weight="700">DEDICATED COMPUTE GPU (ZERO DISPLAY LOAD)</text>
+            <text x="543" y="61" fill="var(--text)" font-family="system-ui, sans-serif" font-size="15" font-weight="700">NVIDIA RTX 3060 Ti (8 GB GDDR6)</text>
+            <text x="543" y="79" fill="var(--muted)" font-family="ui-monospace, monospace" font-size="11">Ampere sm_86 &middot; 78 MiB / 8,192 MiB idle VRAM</text>
+            <rect x="543" y="90" width="234" height="24" rx="5" fill="var(--accent-soft)" stroke="var(--accent)" />
+            <text x="553" y="106" fill="var(--accent)" font-family="ui-monospace, monospace" font-size="10.5" font-weight="700">Tuned: 130 W cap &middot; 76&ndash;79 &deg;C (no throttle)</text>
+            <rect x="543" y="122" width="383" height="40" rx="6" fill="var(--surface-alt)" stroke="var(--border)" />
+            <text x="553" y="139" fill="var(--text)" font-family="ui-monospace, monospace" font-size="11" font-weight="700">PolyStrata CUDA Arena + BasinKV Hot Slab</text>
+            <text x="553" y="154" fill="var(--muted)" font-family="ui-monospace, monospace" font-size="10.5">2,319 hot experts (IQ4) / 4,123 (IQ2) &middot; 384 MiB Graph reserve</text>
+
+            <line x1="225" y1="178" x2="225" y2="210" stroke="var(--muted)" stroke-width="2" marker-start="url(#arr-setup-mut)" marker-end="url(#arr-setup-mut)" />
+            <text x="234" y="198" fill="var(--muted)" font-family="ui-monospace, monospace" font-size="10">DDR Dual-Channel</text>
+
+            <line x1="735" y1="178" x2="735" y2="210" stroke="var(--muted)" stroke-width="2" marker-start="url(#arr-setup-mut)" marker-end="url(#arr-setup-mut)" />
+            <text x="744" y="198" fill="var(--muted)" font-family="ui-monospace, monospace" font-size="10">PCIe 4.0 x4 NVMe</text>
+
+            <rect x="18" y="214" width="445" height="96" rx="10" fill="var(--bg)" stroke="var(--border)" stroke-width="1.5" />
+            <text x="34" y="236" fill="var(--muted)" font-family="ui-monospace, monospace" font-size="11" font-weight="700">SYSTEM MEMORY</text>
+            <text x="34" y="256" fill="var(--text)" font-family="system-ui, sans-serif" font-size="15" font-weight="700">64 GB DDR RAM (61 GiB usable)</text>
+            <text x="34" y="276" fill="var(--text)" font-family="ui-monospace, monospace" font-size="11">14.8 GiB Pinned Cold Experts (IQ4) &middot; 2.8 GiB BasinKV int8</text>
+            <text x="34" y="294" fill="var(--muted)" font-family="ui-monospace, monospace" font-size="10.5">8 GiB Auto Conversation Cache &middot; ~35 GiB OS + page cache</text>
+
+            <line x1="469" y1="262" x2="505" y2="262" stroke="var(--muted)" stroke-width="2" marker-start="url(#arr-setup-mut)" marker-end="url(#arr-setup-mut)" />
+
+            <rect x="511" y="214" width="431" height="96" rx="10" fill="var(--bg)" stroke="var(--border)" stroke-width="1.5" />
+            <text x="527" y="236" fill="var(--muted)" font-family="ui-monospace, monospace" font-size="11" font-weight="700">NVME STORAGE (2&times; PCIe 4.0)</text>
+            <text x="527" y="256" fill="var(--text)" font-family="system-ui, sans-serif" font-size="15" font-weight="700">2&times; Samsung 980 PRO 1 TB SSD</text>
+            <text x="527" y="276" fill="var(--text)" font-family="ui-monospace, monospace" font-size="11">30 GB UD-IQ4_XS &middot; 23 GB UD-IQ2_XS (shared 11.5 GB PLE)</text>
+            <text x="527" y="294" fill="var(--muted)" font-family="ui-monospace, monospace" font-size="10.5">1.7&ndash;6.5 s engine startup &middot; mmap on-demand PLE rows</text>
+
+            <rect x="18" y="324" width="924" height="34" rx="8" fill="var(--surface-alt)" stroke="var(--border)" />
+            <text x="480" y="345" text-anchor="middle" fill="var(--text)" font-family="ui-monospace, monospace" font-size="11.5" font-weight="700">Runtime: Ubuntu 26.04.1 LTS &middot; Kernel 7.0.0-48-generic &middot; Driver 595.112.07 (CUDA 13) &middot; PolyStrata strata-poly 0.1.66 &middot; systemd PL units</text>
+          </svg>
+          <figcaption>Figure 1: Complete workstation hardware and thermal topology dedicated to local Qwen4-35B inference.</figcaption>
+        </figure>
       </section>
 
       <section id="architecture" aria-labelledby="architecture-heading">
@@ -871,7 +957,7 @@
             <text x="760" y="344" fill="var(--muted)" font-family="ui-monospace, monospace" font-size="11">Desktop compositor</text>
             <text x="760" y="360" fill="var(--ok)" font-family="ui-monospace, monospace" font-size="11">Frees ~700+ MiB VRAM</text>
           </svg>
-          <figcaption>Figure 1: Exact runtime memory partitioning reported by <code>strata-poly</code> for Qwen4-35B-A3B on the RTX 3060 Ti 8 GB.</figcaption>
+          <figcaption>Figure 2: Exact runtime memory partitioning reported by <code>strata-poly</code> for Qwen4-35B-A3B on the RTX 3060 Ti 8 GB.</figcaption>
         </figure>
 
         <h3>Why You Still Need <code>--vram-reserve-mib 384</code> on a Dedicated Compute GPU</h3>
@@ -946,6 +1032,110 @@ strata-poly: the expert cache 2319 -&gt; 2303 experts (3.66 GiB) for the VRAM fr
             During tuning, we tested disabling PolyStrata's default <code>"answer_room": true</code> (which reserves room at the end of <code>max_tokens</code> and closes <code>&lt;/think&gt;</code> cleanly). Under greedy decoding (<code>temperature=0</code>) with <code>max_tokens=10000</code>, disabling <code>answer_room</code> pushed decode speed to <code>103.4 tok/s</code>, but three hard questions looped until token 10,000 and exited with <code>finish_reason="length"</code> and an empty final answer (dropping <code>qa3</code> from <strong>14/14</strong> to <strong>11/14</strong>). Leave <code>answer_room</code> enabled (default).
           </p>
         </div>
+
+        <h3>Definitive Three-Tier Memory Footprint (<code>UD-IQ4_XS</code>, 256K BasinKV <code>r8k</code>)</h3>
+        <p>
+          In the final tuned configuration, the <strong>10,496 routed experts</strong>, <strong>256K context KV cache</strong>, and <strong>model weights</strong> partition cleanly across GPU VRAM, page-locked system RAM, and NVMe SSD with zero runtime disk reads for experts: <strong>2,319 hot experts</strong> (<code>3,780 MiB</code>) plus the <strong>356.6 MiB BasinKV GPU tier</strong> and <strong>384 MiB CUDA Graph reserve</strong> sit in the 8 GB RTX 3060 Ti; the remaining <strong>8,177 cold experts</strong> (<code>9,160</code> pinned slots in <code>14.8 GiB</code>), the <strong>2,860 MiB <code>int8</code> BasinKV cold reserve</strong> (262,144 tokens &times; 11 full-attention layers), and the <strong>8,192 MiB auto conversation cache</strong> stay pinned in DDR RAM; while the NVMe SSD feeds Shard 1 (<code>20.52 GB</code>) once at startup (<code>4.6&ndash;6.5 s</code>) and keeps Shard 2 (<code>11.52 GB</code> PLE) memory-mapped via the OS page cache.
+        </p>
+
+        <figure class="diagram-card">
+          <svg viewBox="0 0 960 475" role="img" aria-labelledby="tier-svg-title tier-svg-desc" xmlns="http://www.w3.org/2000/svg">
+            <title id="tier-svg-title">Definitive 3-tier VRAM, RAM, and NVMe SSD allocation for UD-IQ4_XS 256K BasinKV r8k</title>
+            <desc id="tier-svg-desc">Proportional stacked allocation diagram across GPU VRAM (8,192 MiB holding core weights, 2,319 routed experts in 3,780 MiB, 356.6 MiB BasinKV 256K GPU tier, and 384 MiB CUDA reserve), System RAM (61 GiB usable holding 8,177 cold experts in 14.8 GiB pinned pool, 2.79 GiB BasinKV 256K int8 reserve, and 8.0 GiB conversation cache), and NVMe SSD (20.52 GB Shard 1 loaded at startup and 11.52 GB Shard 2 PLE memory-mapped on demand).</desc>
+            <defs>
+              <marker id="arr-tier-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--accent)" />
+              </marker>
+              <marker id="arr-tier-g" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--ok)" />
+              </marker>
+              <marker id="arr-tier-m" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--muted)" />
+              </marker>
+            </defs>
+
+            <rect x="18" y="16" width="924" height="128" rx="10" fill="var(--bg)" stroke="var(--accent)" stroke-width="1.5" />
+            <text x="34" y="38" fill="var(--accent)" font-family="ui-monospace, monospace" font-size="12" font-weight="700">TIER 1 &middot; GPU VRAM (RTX 3060 Ti &mdash; 8,192 MiB / 8.0 GiB &middot; 130 W)</text>
+            <text x="926" y="38" text-anchor="end" fill="var(--muted)" font-family="ui-monospace, monospace" font-size="11">Peak active: 7,458&ndash;7,490 MiB</text>
+
+            <rect x="34" y="48" width="391" height="32" rx="4" fill="var(--surface-alt)" stroke="var(--border)" />
+            <text x="229" y="68" text-anchor="middle" fill="var(--text)" font-family="ui-monospace, monospace" font-size="11" font-weight="700">Core + GDN + Attn (3,593 MiB &middot; 43.9%)</text>
+
+            <rect x="425" y="48" width="412" height="32" rx="4" fill="var(--accent-soft)" stroke="var(--accent)" />
+            <text x="631" y="68" text-anchor="middle" fill="var(--accent)" font-family="ui-monospace, monospace" font-size="11" font-weight="700">2,319 / 10,496 Hot Experts (3,780 MiB &middot; 46.1%)</text>
+
+            <rect x="837" y="48" width="39" height="32" rx="3" fill="var(--ok-soft)" stroke="var(--ok)" />
+            <text x="856" y="68" text-anchor="middle" fill="var(--ok)" font-family="ui-monospace, monospace" font-size="9.5" font-weight="700">KV</text>
+
+            <rect x="876" y="48" width="42" height="32" rx="3" fill="var(--warn-soft)" stroke="var(--warn)" />
+            <text x="897" y="68" text-anchor="middle" fill="var(--warn)" font-family="ui-monospace, monospace" font-size="9.5" font-weight="700">Rsv</text>
+
+            <rect x="918" y="48" width="8" height="32" rx="2" fill="var(--surface-alt)" stroke="var(--border)" />
+
+            <rect x="34" y="90" width="548" height="42" rx="6" fill="var(--ok-soft)" stroke="var(--ok)" />
+            <text x="44" y="108" fill="var(--ok)" font-family="ui-monospace, monospace" font-size="11" font-weight="700">BasinKV 256K GPU Tier: 356.6 MiB (4.4%)</text>
+            <text x="44" y="124" fill="var(--muted)" font-family="ui-monospace, monospace" font-size="10.5">176.0 MiB FP16 Hot Slab (8,192 tok) + 178.8 MiB QuEST Index (256K) + 1.8 MiB meta</text>
+
+            <rect x="594" y="90" width="332" height="42" rx="6" fill="var(--warn-soft)" stroke="var(--warn)" />
+            <text x="604" y="108" fill="var(--warn)" font-family="ui-monospace, monospace" font-size="11" font-weight="700">CUDA Reserve 384 MiB + Idle 78 MiB (5.6%)</text>
+            <text x="604" y="124" fill="var(--muted)" font-family="ui-monospace, monospace" font-size="10.5">CUDA Graphs &amp; cuBLAS; trims experts 2319&rarr;2303 if tight</text>
+
+            <line x1="280" y1="146" x2="280" y2="174" stroke="var(--accent)" stroke-width="2" marker-start="url(#arr-tier-a)" marker-end="url(#arr-tier-a)" />
+            <text x="290" y="164" fill="var(--accent)" font-family="ui-monospace, monospace" font-size="10.5" font-weight="700">PCIe 4.0 x16 DMA (23.6 GB/s): 122.8 MiB/tok missed experts (5.46 ms)</text>
+
+            <line x1="760" y1="146" x2="760" y2="174" stroke="var(--ok)" stroke-width="2" stroke-dasharray="4 3" marker-start="url(#arr-tier-g)" marker-end="url(#arr-tier-g)" />
+            <text x="770" y="164" fill="var(--ok)" font-family="ui-monospace, monospace" font-size="10.5" font-weight="700">UVA int8 fetch (&gt;8K tok)</text>
+
+            <rect x="18" y="178" width="924" height="128" rx="10" fill="var(--bg)" stroke="var(--border)" stroke-width="1.5" />
+            <text x="34" y="200" fill="var(--text)" font-family="ui-monospace, monospace" font-size="12" font-weight="700">TIER 2 &middot; SYSTEM RAM (64 GB DDR &mdash; 61.0 GiB usable)</text>
+            <text x="926" y="200" text-anchor="end" fill="var(--muted)" font-family="ui-monospace, monospace" font-size="11">Zero swap needed for inference</text>
+
+            <rect x="34" y="210" width="216" height="32" rx="4" fill="var(--accent-soft)" stroke="var(--accent)" />
+            <text x="142" y="230" text-anchor="middle" fill="var(--accent)" font-family="ui-monospace, monospace" font-size="11" font-weight="700">14.8 GiB Cold Experts</text>
+
+            <rect x="250" y="210" width="41" height="32" rx="3" fill="var(--ok-soft)" stroke="var(--ok)" />
+            <text x="270" y="230" text-anchor="middle" fill="var(--ok)" font-family="ui-monospace, monospace" font-size="9.5" font-weight="700">KV</text>
+
+            <rect x="291" y="210" width="117" height="32" rx="4" fill="var(--purple-soft)" stroke="var(--purple)" />
+            <text x="349" y="230" text-anchor="middle" fill="var(--purple)" font-family="ui-monospace, monospace" font-size="10.5" font-weight="700">Conv 8.0 GiB</text>
+
+            <rect x="408" y="210" width="518" height="32" rx="4" fill="var(--surface-alt)" stroke="var(--border)" />
+            <text x="667" y="230" text-anchor="middle" fill="var(--muted)" font-family="ui-monospace, monospace" font-size="11">Free RAM + OS Page Cache (~35.4 GiB &middot; 58.0%)</text>
+
+            <rect x="34" y="252" width="338" height="42" rx="6" fill="var(--accent-soft)" stroke="var(--accent)" />
+            <text x="44" y="270" fill="var(--accent)" font-family="ui-monospace, monospace" font-size="11" font-weight="700">8,177 Cold Experts Outside VRAM (14.8 GiB)</text>
+            <text x="44" y="286" fill="var(--muted)" font-family="ui-monospace, monospace" font-size="10.5">9,160 pinned RAM slots (1.6 s load); 0 SSD I/O on decode</text>
+
+            <rect x="384" y="252" width="290" height="42" rx="6" fill="var(--ok-soft)" stroke="var(--ok)" />
+            <text x="394" y="270" fill="var(--ok)" font-family="ui-monospace, monospace" font-size="11" font-weight="700">256K KV Context Reserve: 2,860 MiB</text>
+            <text x="394" y="286" fill="var(--muted)" font-family="ui-monospace, monospace" font-size="10.5">Pinned int8 history for 262,144 tok &times; 11 attn layers</text>
+
+            <rect x="686" y="252" width="240" height="42" rx="6" fill="var(--purple-soft)" stroke="var(--purple)" />
+            <text x="696" y="270" fill="var(--purple)" font-family="ui-monospace, monospace" font-size="11" font-weight="700">Conversation Cache: 8 GiB</text>
+            <text x="696" y="286" fill="var(--muted)" font-family="ui-monospace, monospace" font-size="10.5">Auto-sized &middot; up to 4 parked chats</text>
+
+            <line x1="250" y1="310" x2="250" y2="338" stroke="var(--accent)" stroke-width="2" marker-start="url(#arr-tier-a)" />
+            <text x="260" y="328" fill="var(--accent)" font-family="ui-monospace, monospace" font-size="10.5" font-weight="700">Startup load once (4.6&ndash;6.5 s): 0 experts read from SSD at runtime</text>
+
+            <line x1="715" y1="310" x2="715" y2="338" stroke="var(--muted)" stroke-width="2" stroke-dasharray="4 3" marker-start="url(#arr-tier-m)" />
+            <text x="725" y="328" fill="var(--muted)" font-family="ui-monospace, monospace" font-size="10.5">mmap on-demand (OS page cache)</text>
+
+            <rect x="18" y="342" width="924" height="118" rx="10" fill="var(--bg)" stroke="var(--border)" stroke-width="1.5" />
+            <text x="34" y="364" fill="var(--text)" font-family="ui-monospace, monospace" font-size="12" font-weight="700">TIER 3 &middot; NVMe SSD STORAGE (2&times; Samsung 980 PRO 1 TB &mdash; 30 GB UD-IQ4_XS GGUF)</text>
+            <text x="926" y="364" text-anchor="end" fill="var(--muted)" font-family="ui-monospace, monospace" font-size="11">Shared Shard 2 across IQ4 &amp; IQ2</text>
+
+            <rect x="34" y="376" width="560" height="70" rx="6" fill="var(--accent-soft)" stroke="var(--accent)" />
+            <text x="46" y="396" fill="var(--accent)" font-family="ui-monospace, monospace" font-size="12" font-weight="700">Shard 1: 20.52 GB &mdash; Core Weights + All 10,496 Routed Experts</text>
+            <text x="46" y="415" fill="var(--text)" font-family="ui-monospace, monospace" font-size="11">Streamed sequentially at startup into GPU VRAM (2,319) + Host Pinned RAM (8,177 / 9,160 slots).</text>
+            <text x="46" y="433" fill="var(--muted)" font-family="ui-monospace, monospace" font-size="10.5">Runtime SSD expert I/O = 0 bytes/sec after initial 6.5 s model load.</text>
+
+            <rect x="606" y="376" width="320" height="70" rx="6" fill="var(--surface-alt)" stroke="var(--border)" />
+            <text x="618" y="396" fill="var(--text)" font-family="ui-monospace, monospace" font-size="12" font-weight="700">Shard 2: 11.52 GB &mdash; PLE Table</text>
+            <text x="618" y="415" fill="var(--muted)" font-family="ui-monospace, monospace" font-size="10.5">Per-Layer Embeddings kept memory-mapped</text>
+            <text x="618" y="433" fill="var(--muted)" font-family="ui-monospace, monospace" font-size="10.5">(mmap) &middot; 0 MiB VRAM / 0 MiB pinned RAM.</text>
+          </svg>
+          <figcaption>Figure 3: Proportional 3-tier memory allocation across GPU VRAM, System RAM, and NVMe SSD for the definitive 256K BasinKV <code>r8k</code> production setup.</figcaption>
+        </figure>
       </section>
 
       <section id="evaluation" aria-labelledby="evaluation-heading">
@@ -1100,6 +1290,98 @@ strata-poly: the expert cache 2319 -&gt; 2303 experts (3.66 GiB) for the VRAM fr
           Combining the 77-question quality suite with <code>pf.py</code> and the extended 117K / 310K needle tests gives a complete view of how quantization, KV mode, and context length trade off on 8 GB VRAM:
         </p>
 
+        <figure class="diagram-card">
+          <svg viewBox="0 0 960 475" role="img" aria-labelledby="bench-svg-title bench-svg-desc" xmlns="http://www.w3.org/2000/svg">
+            <title id="bench-svg-title">Multi-series benchmark comparison across Qwen4-35B quantizations and KV modes</title>
+            <desc id="bench-svg-desc">Horizontal grouped bar chart comparing Decode tok/s, 8.7K cold prefill tok/s, and 63.4K cold prefill tok/s across six configurations: UD-IQ4_XS 256K r8k at 130 W (98.6 decode, 1738 8.7K, 1073 63.4K), UD-IQ4_XS 256K r8k at 120 W (95.8, 1665, 1015), UD-IQ4_XS 256K r2k at 150 W (97.1, 1420, 982), UD-IQ2_XS 256K r8k (98.3, 1545, 1000), UD-IQ2_XS 128K Dense Q8_0 (99.8, 1328, 1168), and UD-IQ2_XS 512K r8k (101.0 at 310K, 1685, 1044).</desc>
+
+            <text x="22" y="30" fill="var(--text)" font-family="system-ui, sans-serif" font-size="13.5" font-weight="700">Configuration &amp; Quality / Cache</text>
+            <text x="305" y="30" fill="var(--text)" font-family="system-ui, sans-serif" font-size="13.5" font-weight="700">Decode (tok/s)</text>
+            <text x="305" y="45" fill="var(--muted)" font-family="ui-monospace, monospace" font-size="10.5">Scale 0&ndash;110 tok/s</text>
+            <text x="575" y="30" fill="var(--text)" font-family="system-ui, sans-serif" font-size="13.5" font-weight="700">Cold Prefill Throughput (tok/s)</text>
+            <text x="575" y="45" fill="var(--muted)" font-family="ui-monospace, monospace" font-size="10.5">Mean across pf.py seeds (0&ndash;1,900 tok/s)</text>
+
+            <rect x="22" y="54" width="12" height="10" rx="2" fill="var(--purple-soft)" stroke="var(--purple)" stroke-width="1.5" />
+            <text x="40" y="63" fill="var(--text)" font-family="ui-monospace, monospace" font-size="11">Decode (tok/s)</text>
+            <rect x="158" y="54" width="12" height="10" rx="2" fill="var(--accent-soft)" stroke="var(--accent)" stroke-width="1.5" />
+            <text x="176" y="63" fill="var(--text)" font-family="ui-monospace, monospace" font-size="11">8.7K Cold Prefill</text>
+            <rect x="308" y="54" width="12" height="10" rx="2" fill="var(--ok-soft)" stroke="var(--ok)" stroke-width="1.5" />
+            <text x="326" y="63" fill="var(--text)" font-family="ui-monospace, monospace" font-size="11">63.4K Cold Prefill</text>
+
+            <line x1="305" y1="74" x2="305" y2="432" stroke="var(--border)" stroke-width="1.5" />
+            <line x1="487" y1="74" x2="487" y2="432" stroke="var(--border)" stroke-dasharray="3 3" />
+            <text x="487" y="445" text-anchor="middle" fill="var(--muted)" font-family="ui-monospace, monospace" font-size="10">100</text>
+
+            <line x1="575" y1="74" x2="575" y2="432" stroke="var(--border)" stroke-width="1.5" />
+            <line x1="738" y1="74" x2="738" y2="432" stroke="var(--border)" stroke-dasharray="3 3" />
+            <text x="738" y="445" text-anchor="middle" fill="var(--muted)" font-family="ui-monospace, monospace" font-size="10">1,000</text>
+            <line x1="869" y1="74" x2="869" y2="432" stroke="var(--border)" stroke-dasharray="3 3" />
+            <text x="869" y="445" text-anchor="middle" fill="var(--muted)" font-family="ui-monospace, monospace" font-size="10">1,800</text>
+
+            <rect x="14" y="76" width="932" height="56" rx="8" fill="var(--accent-soft)" fill-opacity="0.35" stroke="var(--accent)" stroke-width="1" />
+            <text x="24" y="99" fill="var(--text)" font-family="system-ui, sans-serif" font-size="12.5" font-weight="700">UD-IQ4_XS &middot; 256K r8k (130 W) [PROD]</text>
+            <text x="24" y="117" fill="var(--accent)" font-family="ui-monospace, monospace" font-size="10.5" font-weight="700">2,319 exp &middot; qa3 13/14 (14/14 @150W)</text>
+            <rect x="305" y="95" width="179" height="18" rx="3" fill="var(--purple-soft)" stroke="var(--purple)" stroke-width="1.5" />
+            <text x="490" y="108" fill="var(--purple)" font-family="ui-monospace, monospace" font-size="11.5" font-weight="700">98.6</text>
+            <rect x="575" y="85" width="284" height="16" rx="3" fill="var(--accent-soft)" stroke="var(--accent)" stroke-width="1.5" />
+            <text x="865" y="97" fill="var(--accent)" font-family="ui-monospace, monospace" font-size="11" font-weight="700">1,738</text>
+            <rect x="575" y="105" width="175" height="16" rx="3" fill="var(--ok-soft)" stroke="var(--ok)" stroke-width="1.5" />
+            <text x="756" y="117" fill="var(--ok)" font-family="ui-monospace, monospace" font-size="11" font-weight="700">1,073 (peak 1,090)</text>
+
+            <text x="24" y="160" fill="var(--text)" font-family="system-ui, sans-serif" font-size="12.5" font-weight="700">UD-IQ4_XS &middot; 256K r8k (120 W)</text>
+            <text x="24" y="178" fill="var(--muted)" font-family="ui-monospace, monospace" font-size="10.5">2,319 exp &middot; qa3 13/14 &middot; 75 &deg;C max</text>
+            <rect x="305" y="155" width="174" height="18" rx="3" fill="var(--purple-soft)" stroke="var(--purple)" />
+            <text x="485" y="168" fill="var(--purple)" font-family="ui-monospace, monospace" font-size="11.5" font-weight="700">95.8</text>
+            <rect x="575" y="145" width="272" height="16" rx="3" fill="var(--accent-soft)" stroke="var(--accent)" />
+            <text x="853" y="157" fill="var(--accent)" font-family="ui-monospace, monospace" font-size="11" font-weight="700">1,665</text>
+            <rect x="575" y="165" width="166" height="16" rx="3" fill="var(--ok-soft)" stroke="var(--ok)" />
+            <text x="747" y="177" fill="var(--ok)" font-family="ui-monospace, monospace" font-size="11" font-weight="700">1,015</text>
+            <line x1="22" y1="191" x2="938" y2="191" stroke="var(--border)" />
+
+            <text x="24" y="218" fill="var(--text)" font-family="system-ui, sans-serif" font-size="12.5" font-weight="700">UD-IQ4_XS &middot; 256K r2k (150 W)*</text>
+            <text x="24" y="236" fill="var(--muted)" font-family="ui-monospace, monospace" font-size="10.5">2,386 exp &middot; 73/77 (94.8%) &middot; 89 &deg;C</text>
+            <rect x="305" y="213" width="177" height="18" rx="3" fill="var(--purple-soft)" stroke="var(--purple)" />
+            <text x="488" y="226" fill="var(--purple)" font-family="ui-monospace, monospace" font-size="11.5" font-weight="700">97.1</text>
+            <rect x="575" y="203" width="232" height="16" rx="3" fill="var(--accent-soft)" stroke="var(--accent)" />
+            <text x="813" y="215" fill="var(--accent)" font-family="ui-monospace, monospace" font-size="11" font-weight="700">1,420</text>
+            <rect x="575" y="223" width="160" height="16" rx="3" fill="var(--ok-soft)" stroke="var(--ok)" />
+            <text x="741" y="235" fill="var(--ok)" font-family="ui-monospace, monospace" font-size="11" font-weight="700">982</text>
+            <line x1="22" y1="249" x2="938" y2="249" stroke="var(--border)" />
+
+            <text x="24" y="276" fill="var(--text)" font-family="system-ui, sans-serif" font-size="12.5" font-weight="700">UD-IQ2_XS &middot; 256K r8k (T1, 150 W)*</text>
+            <text x="24" y="294" fill="var(--muted)" font-family="ui-monospace, monospace" font-size="10.5">4,123 exp &middot; 73/77 (94.8%)</text>
+            <rect x="305" y="271" width="179" height="18" rx="3" fill="var(--purple-soft)" stroke="var(--purple)" />
+            <text x="490" y="284" fill="var(--purple)" font-family="ui-monospace, monospace" font-size="11.5" font-weight="700">98.3</text>
+            <rect x="575" y="261" width="252" height="16" rx="3" fill="var(--accent-soft)" stroke="var(--accent)" />
+            <text x="833" y="273" fill="var(--accent)" font-family="ui-monospace, monospace" font-size="11" font-weight="700">1,545</text>
+            <rect x="575" y="281" width="163" height="16" rx="3" fill="var(--ok-soft)" stroke="var(--ok)" />
+            <text x="744" y="293" fill="var(--ok)" font-family="ui-monospace, monospace" font-size="11" font-weight="700">1,000</text>
+            <line x1="22" y1="307" x2="938" y2="307" stroke="var(--border)" />
+
+            <text x="24" y="334" fill="var(--text)" font-family="system-ui, sans-serif" font-size="12.5" font-weight="700">UD-IQ2_XS &middot; 128K Dense Q8_0 (T2)*</text>
+            <text x="24" y="352" fill="var(--muted)" font-family="ui-monospace, monospace" font-size="10.5">4,421 exp &middot; qa3 10/14 &middot; 117K PASS</text>
+            <rect x="305" y="329" width="181" height="18" rx="3" fill="var(--purple-soft)" stroke="var(--purple)" />
+            <text x="492" y="342" fill="var(--purple)" font-family="ui-monospace, monospace" font-size="11.5" font-weight="700">99.8</text>
+            <rect x="575" y="319" width="217" height="16" rx="3" fill="var(--accent-soft)" stroke="var(--accent)" />
+            <text x="798" y="331" fill="var(--accent)" font-family="ui-monospace, monospace" font-size="11" font-weight="700">1,328</text>
+            <rect x="575" y="339" width="191" height="16" rx="3" fill="var(--ok-soft)" stroke="var(--ok)" />
+            <text x="772" y="351" fill="var(--ok)" font-family="ui-monospace, monospace" font-size="11" font-weight="700">1,168 (peak 1,181)</text>
+            <line x1="22" y1="365" x2="938" y2="365" stroke="var(--border)" />
+
+            <text x="24" y="392" fill="var(--text)" font-family="system-ui, sans-serif" font-size="12.5" font-weight="700">UD-IQ2_XS &middot; 512K r8k (T3, 150 W)*</text>
+            <text x="24" y="410" fill="var(--muted)" font-family="ui-monospace, monospace" font-size="10.5">3,920 exp &middot; qa 23/24 &middot; 310K PASS</text>
+            <rect x="305" y="387" width="184" height="18" rx="3" fill="var(--purple-soft)" stroke="var(--purple)" />
+            <text x="495" y="400" fill="var(--purple)" font-family="ui-monospace, monospace" font-size="11.5" font-weight="700">101.0 (@310K)</text>
+            <rect x="575" y="377" width="275" height="16" rx="3" fill="var(--accent-soft)" stroke="var(--accent)" />
+            <text x="856" y="389" fill="var(--accent)" font-family="ui-monospace, monospace" font-size="11" font-weight="700">1,685</text>
+            <rect x="575" y="397" width="170" height="16" rx="3" fill="var(--ok-soft)" stroke="var(--ok)" />
+            <text x="751" y="409" fill="var(--ok)" font-family="ui-monospace, monospace" font-size="11" font-weight="700">1,044</text>
+
+            <text x="22" y="464" fill="var(--muted)" font-family="ui-monospace, monospace" font-size="10.5">* Tested before final GPU (130 W) and CPU (125 W / 5.0 GHz) thermal tuning; an apples-to-apples re-run is planned.</text>
+          </svg>
+          <figcaption>Figure 4: Multi-series throughput comparison (Decode, 8.7K prefill, and 63.4K prefill) across the key quantization, KV cache, and power configurations.</figcaption>
+        </figure>
+
         <div tabindex="0" role="region" aria-labelledby="quant-table-cap" class="table-wrapper">
           <table>
             <caption id="quant-table-cap">Table 3: Quantization, KV cache, and context-window benchmark matrix on RTX 3060 Ti 8 GB</caption>
@@ -1203,7 +1485,7 @@ strata-poly: the expert cache 2319 -&gt; 2303 experts (3.66 GiB) for the VRAM fr
                 <td class="num">4,421</td>
                 <td class="num">qa 23/24 &middot; qa3 10/14</td>
                 <td class="num">94.9 / 99.8</td>
-                <td class="num">&mdash;</td>
+                <td class="num">1,316&ndash;1,339</td>
                 <td class="num"><strong>1,154&ndash;1,181</strong></td>
               </tr>
               <tr>
@@ -1315,7 +1597,7 @@ strata-poly: the expert cache 2319 -&gt; 2303 experts (3.66 GiB) for the VRAM fr
             <rect x="110" y="294" width="300" height="16" rx="3" fill="var(--ok-soft)" stroke="var(--ok)" />
             <text x="418" y="307" fill="var(--ok)" font-family="ui-monospace, monospace" font-size="12" font-weight="700">75 &deg;C</text>
           </svg>
-          <figcaption>Figure 2: Power limit sweep on RTX 3060 Ti running <code>UD-IQ4_XS</code> 256K BasinKV <code>r8k</code>. Eliminating thermal throttling at 130 W beats stock 150 W on every throughput metric.</figcaption>
+          <figcaption>Figure 5: Power limit sweep on RTX 3060 Ti running <code>UD-IQ4_XS</code> 256K BasinKV <code>r8k</code>. Eliminating thermal throttling at 130 W beats stock 150 W on every throughput metric.</figcaption>
         </figure>
 
         <div tabindex="0" role="region" aria-labelledby="gpu-pl-cap" class="table-wrapper">
@@ -1504,7 +1786,7 @@ RAPL peak_power:       380.0 W</code></pre>
             <rect x="470" y="276" width="14" height="4" rx="2" fill="var(--accent)" />
             <text x="490" y="282" fill="var(--text)" font-family="system-ui, sans-serif" font-size="11.5">RTX 3060 Ti (130 W, 1,537 MHz avg) &middot; *t=60s prompt handoff</text>
           </svg>
-          <figcaption>Figure 3: Simultaneous 90-second 255 W stress test. Both CPU and GPU hold rock-steady clocks with zero thermal throttling.</figcaption>
+          <figcaption>Figure 6: Simultaneous 90-second 255 W stress test. Both CPU and GPU hold rock-steady clocks with zero thermal throttling.</figcaption>
         </figure>
 
         <div tabindex="0" role="region" aria-labelledby="combined-cap" class="table-wrapper">

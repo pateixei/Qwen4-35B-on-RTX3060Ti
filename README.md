@@ -14,32 +14,6 @@ A reproducible systems-engineering deep dive into running **Qwen4-35B-A3B** (35B
 
 ---
 
-## Repository Layout
-
-```text
-.
-├── README.md                              # Complete technical write-up
-├── docs/
-│   ├── index.html                         # Self-contained HTML version of the full article
-│   └── images/
-│       ├── memory-architecture.svg        # Figure 1: 8 GB VRAM + PCIe 4.0 + 64 GB RAM layout
-│       ├── gpu-power-sweep.svg            # Figure 2: 150 W vs 130 W vs 120 W GPU telemetry
-│       └── combined-stress-timeline.svg   # Figure 3: 90 s combined 255 W thermal timeline
-├── configs/
-│   ├── strata-qwen4-ud-iq4_xs.json        # Daily-driver 256K BasinKV (r8k) config
-│   ├── strata-qwen4-ud-iq2_xs-128k-q8.json # 128K dense Q8_0 KV config
-│   ├── strata-qwen4-ud-iq2_xs-512k-r8k.json # 512K BasinKV (r8k) config
-│   ├── nvidia-power-limit.service         # Persistent 130 W RTX 3060 Ti systemd unit
-│   └── cpu-power-limit.service            # Persistent 125 W/135 W + 5.0 GHz CPU systemd unit
-└── benchmarks/
-    ├── qa.py                              # 24-question core suite (6 domains)
-    ├── qa2.py                             # 39-question hard suite (5 domains, unit-tested Python)
-    ├── qa3.py                             # 14-question xhard competition math suite
-    └── pf.py                              # Cache-bypassed 8.7K & 63.4K needle/prefill benchmark
-```
-
----
-
 ## 1. Test System
 
 PCIe-streamed MoE inference depends on the entire memory hierarchy—VRAM hit rate, PCIe host-to-device bandwidth, pinned host RAM capacity, and NVMe load speed:
@@ -54,6 +28,8 @@ PCIe-streamed MoE inference depends on the entire memory hierarchy—VRAM hit ra
 | **OS & Engine** | Ubuntu 26.04.1 LTS · Kernel `7.0.0-48-generic` · NVIDIA driver `595.112.07` (CUDA 13) · PolyStrata `v0.2.20-poly.11` / `strata-poly 0.1.66` |
 
 > **Why iGPU desktop offload is critical on 8 GB GPUs:** Every 500 MiB occupied by desktop compositors or browser surfaces directly evicts ~300–500 cached MoE experts from VRAM. Keeping the RTX 3060 Ti compute-only (`78 MiB` idle) unlocked `UD-IQ4_XS` with a 256K BasinKV cache and an 8,192-token FP16 hot slab.
+
+![Test workstation hardware and thermal topology for Qwen4-35B local inference](docs/images/system-setup.svg)
 
 ---
 
@@ -102,6 +78,12 @@ Long `<think>` chains on competition math routinely span 3,000–8,100 tokens. R
 
 > **Configuration trap (`"answer_room": true`):** Disabling PolyStrata's default `"answer_room": true` let greedy (`temperature=0`) runs on hard problems loop until `max_tokens=10000` and terminate with `finish_reason="length"` and empty `content=""` (dropping `qa3` from `14/14` to `11/14`). Keep `answer_room` enabled (default).
 
+### Definitive Three-Tier Memory Footprint (`UD-IQ4_XS`, 256K BasinKV `r8k`)
+
+In the final tuned configuration, the **10,496 routed experts**, **256K context KV cache**, and **model weights** distribute cleanly across GPU VRAM, page-locked system RAM, and NVMe SSD with zero runtime disk reads for experts: **2,319 hot experts** (`3,780 MiB`) plus the **`356.6 MiB` BasinKV GPU tier** and **`384 MiB` CUDA Graph reserve** sit in the 8 GB RTX 3060 Ti; the remaining **8,177 cold experts** (`9,160` pinned slots in `14.8 GiB`), the **`2,860 MiB` `int8` BasinKV cold reserve** (262,144 tokens × 11 full-attention layers), and the **`8,192 MiB` auto conversation cache** stay pinned in DDR RAM; while the NVMe SSD feeds Shard 1 (`20.52 GB`) once at startup (`4.6–6.5 s`) and leaves Shard 2 (`11.52 GB` PLE) memory-mapped via the OS page cache.
+
+![Definitive 3-tier VRAM, RAM, and NVMe SSD allocation for UD-IQ4_XS 256K BasinKV r8k](docs/images/vram-ram-ssd-allocation.svg)
+
 ---
 
 ## 4. Quality Evaluation Methodology (77-Question Suite + Long-Context Retrieval)
@@ -134,6 +116,8 @@ To verify that quantization and sparse KV caching do not silently degrade reason
 
 ## 5. Quantizations & Context Scenarios Benchmarked
 
+![Multi-series benchmark comparison across Qwen4-35B quantizations and KV modes](docs/images/quantization-benchmarks.svg)
+
 | Configuration | Context | KV Mode | VRAM Experts | Suite Score | Decode (tok/s) | 8.7K Prefill | 63.4K Prefill |
 |---|---:|---|---:|---:|---:|---:|---:|
 | `UD-IQ2_XS` (Legacy 64K) | 64K | Dense FP16 | — | 73/77 (94.8%) | 96.3 | — | — |
@@ -144,7 +128,7 @@ To verify that quantization and sparse KV caching do not silently degrade reason
 | **`UD-IQ4_XS` 256K `r8k` (130 W) [PROD]** | **256K** | **BasinKV `r8k`** | **2,319** | `qa3` 13/14 (92.9%) | **98.6** | **1,721–1,760** | **1,072–1,090** |
 | `UD-IQ4_XS` 256K `r8k` (120 W) | 256K | BasinKV `r8k` | 2,319 | `qa3` 13/14 (92.9%) | 95.8 | 1,637–1,683 | 1,008–1,021 |
 | `UD-IQ2_XS` Test 1 (256K) | 256K | BasinKV `r8k` | 4,123 | 73/77 (94.8%) | 98.3 | 1,539–1,556 | 998–1,002 |
-| `UD-IQ2_XS` Test 2 (128K Dense) | 128K | Dense Q8_0 | 4,421 | `qa` 23/24 · `qa3` 10/14 | 94.9 / 99.8 | — | **1,154–1,181** |
+| `UD-IQ2_XS` Test 2 (128K Dense) | 128K | Dense Q8_0 | 4,421 | `qa` 23/24 · `qa3` 10/14 | 94.9 / 99.8 | 1,316–1,339 | **1,154–1,181** |
 | `UD-IQ2_XS` Test 3 (512K) | 512K | BasinKV `r8k` | 3,920 | `qa` 23/24 (95.8%) | 90.5 / **101.0**† | 1,679–1,692 | 1,040–1,047 |
 
 - **117,446-token dense needle (`UD-IQ2_XS` Test 2):** `PASS`, `1,036 tok/s` prefill, `85.6 tok/s` decode.
