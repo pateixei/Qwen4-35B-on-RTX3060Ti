@@ -4,8 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="color-scheme" content="light dark">
-  <meta name="description" content="A deep-dive systems engineering guide to running Qwen4-35B-A3B on an 8 GB NVIDIA RTX 3060 Ti at 98.6 tok/s decode and 1,070+ tok/s 63K prefill using PolyStrata, BasinKV, quantization tuning, and GPU/CPU thermal engineering.">
-  <title>How to Run Qwen4-35B on an RTX 3060 Ti (8 GB VRAM) at 98.6 tok/s Decode and 1,070+ tok/s Prefill</title>
+  <meta name="description" content="A deep-dive systems engineering guide to running Qwen4-35B-A3B on an 8 GB NVIDIA RTX 3060 Ti at 142+ tok/s decode and 2,190+ tok/s 63K prefill using Basalt-Ampere (EXL3 3.65bpw Q8), PolyStrata, BasinKV, and GPU/CPU thermal engineering.">
+  <title>How to Run Qwen4-35B on an RTX 3060 Ti (8 GB VRAM) at 142+ tok/s Decode and 2,190+ tok/s Prefill</title>
   <style>
     @layer base, layout, components, utilities;
 
@@ -684,32 +684,32 @@
   <header class="site-header">
     <div class="container">
       <div class="eyebrow">Systems Engineering &amp; Local LLM Inference</div>
-      <h1>How to Run Qwen4-35B on an RTX 3060 Ti (8 GB VRAM) at 98.6 tok/s Decode and 1,070+ tok/s Prefill</h1>
+      <h1>How to Run Qwen4-35B on an RTX 3060 Ti (8 GB VRAM) at 142+ tok/s Decode and 2,190+ tok/s Prefill</h1>
       <p class="subtitle">
-        A reproducible technical deep dive into running a 35B sparse Mixture-of-Experts model locally at 256K&ndash;512K context on 8 GB VRAM&mdash;covering PolyStrata's profile-guided expert streaming, BasinKV vs. dense Q8_0 KV caching, UD-IQ4_XS vs. UD-IQ2_XS trade-offs, and the GPU/CPU thermal throttling discovery that made capping power faster than stock.
+        A reproducible technical deep dive into running a 35B sparse Mixture-of-Experts model locally at 256K&ndash;512K context on 8 GB VRAM&mdash;comparing Basalt-Ampere (<code>EXL3 3.65bpw Q8</code>, DFlash 2, paged <code>fp16</code> KV) and PolyStrata <code>poly.14</code> (<code>GSQ-RCO IQ3_XXS</code>, BasinKV) alongside the GPU/CPU thermal throttling fix that made capping power faster than stock.
       </p>
       <div class="meta-row">
         <span>Model: Qwen4-35B-A3B (MoE)</span>
-        <span>Engine: PolyStrata / strata-poly</span>
+        <span>Engines: Basalt-Ampere &amp; PolyStrata</span>
         <span>GPU: RTX 3060 Ti 8 GB</span>
-        <span>Context: 128K / 256K / 512K</span>
+        <span>Context: 64K / 256K / 512K</span>
       </div>
 
       <div class="kpi-grid" aria-label="Headline benchmark results">
         <div class="kpi-card">
-          <div class="kpi-label">Sustained Decode (UD-IQ4_XS)</div>
-          <div class="kpi-value accent">98.6 tok/s</div>
-          <div class="kpi-sub">256K BasinKV (r8k) at 130 W &middot; 96.7 tok/s &amp; 14/14 on xhard</div>
+          <div class="kpi-label">Production Decode (EXL3 3.65 Q8)</div>
+          <div class="kpi-value accent">142.3 tok/s</div>
+          <div class="kpi-sub">256K paged fp16 (164.8 qa3) &middot; 144.6 / 169.3 at 64K</div>
         </div>
         <div class="kpi-card">
-          <div class="kpi-label">63.4K Context Prefill</div>
-          <div class="kpi-value accent">1,074&ndash;1,090 tok/s</div>
-          <div class="kpi-sub">58.1&ndash;59.0 s for 63K tokens &middot; 1,760 tok/s at 8.7K</div>
+          <div class="kpi-label">63.4K Cold Prefill</div>
+          <div class="kpi-value accent">2,191&ndash;2,198 tok/s</div>
+          <div class="kpi-sub">28.8 s for 63K tokens (EXL3 3.65 Q8) &middot; up to 2,912 on UD-Q3_K_XL</div>
         </div>
         <div class="kpi-card">
-          <div class="kpi-label">Max Verified Needle Context</div>
-          <div class="kpi-value">310,473 tok</div>
-          <div class="kpi-sub">512K BasinKV (UD-IQ2_XS) &middot; 101.0 tok/s decode</div>
+          <div class="kpi-label">77-Question Quality Suite</div>
+          <div class="kpi-value ok">75/77 (97.4%)</div>
+          <div class="kpi-sub">15/15 Python code &middot; 74/77 at 256K &middot; 310K needle (PolyStrata)</div>
         </div>
         <div class="kpi-card">
           <div class="kpi-label">Thermal Throttling (Tuned)</div>
@@ -723,7 +723,7 @@
   <nav class="toc-bar" aria-label="Article sections">
     <ul class="toc-list">
       <li><a href="#system">1. Test System</a></li>
-      <li><a href="#architecture">2. PolyStrata &amp; VRAM Architecture</a></li>
+      <li><a href="#architecture">2. Engine Architecture (Basalt &amp; PolyStrata)</a></li>
       <li><a href="#kv-cache">3. KV Cache &amp; Context Window</a></li>
       <li><a href="#evaluation">4. Quality Evaluation Suite</a></li>
       <li><a href="#quantizations">5. Quantizations &amp; Benchmarks</a></li>
@@ -740,7 +740,7 @@
       <section aria-labelledby="intro-heading">
         <h2 id="intro-heading">Executive Summary</h2>
         <p>
-          Running a 30 GB, 35-billion-parameter reasoning model on an <strong>8 GB consumer GPU</strong> is usually synonymous with single-digit tokens per second or crippling 8K context windows. Yet with the right alignment of model architecture (<strong>Qwen4-35B-A3B</strong>, a sparse hybrid Gated DeltaNet + MoE with ~3B active parameters), an engine built specifically for PCIe expert streaming and tiered KV caching (<strong>PolyStrata / <code>strata-poly</code></strong>), desktop display offload to the integrated GPU, and disciplined thermal engineering, an NVIDIA RTX 3060 Ti can sustain <strong>98.6 tok/s decode</strong> and <strong>1,074&ndash;1,090 tok/s 63.4K prefill</strong> at a <strong>256K context window</strong> in <code>UD-IQ4_XS</code>&mdash;and scale all the way to a verified <strong>310K-token needle retrieval at 101.0 tok/s decode</strong> in <code>UD-IQ2_XS</code>.
+          Running a 30&ndash;39 GB, 35-billion-parameter reasoning model on an <strong>8 GB consumer GPU</strong> is usually synonymous with single-digit tokens per second or crippling 8K context windows. Yet with the right alignment of model architecture (<strong>Qwen4-35B-A3B</strong>, a sparse hybrid Gated DeltaNet + MoE with ~3B active parameters), hybrid CPU/GPU MoE engines (<strong>Basalt-Ampere</strong> and <strong>PolyStrata</strong>), desktop display offload to the integrated GPU, and disciplined thermal engineering, an NVIDIA RTX 3060 Ti now sustains <strong>142.3 tok/s aggregate decode</strong> (<strong>164.8 tok/s</strong> on <code>qa3</code> reasoning) and <strong>2,191&ndash;2,198 tok/s 63.4K cold prefill</strong> (<code>28.8 s</code>) at a full <strong>256K context window</strong> in uncompressed <code>fp16</code> KV (<code>Basalt-Ampere EXL3 3.65bpw Q8</code>)&mdash;while PolyStrata <code>v0.2.20-poly.14</code> scales to <strong>135.7 tok/s</strong> (<code>GSQ-RCO IQ3_XXS</code>) and a verified <strong>310K-token needle retrieval at 101.0 tok/s</strong> (<code>UD-IQ2_XS</code>).
         </p>
         <p>
           Two non-obvious findings emerged during benchmarking:
@@ -780,7 +780,7 @@
           </div>
           <div class="spec-item">
             <dt>OS &amp; Runtime Stack</dt>
-            <dd><strong>Ubuntu 26.04.1 LTS</strong> &middot; Kernel <code>7.0.0-48-generic</code><br>NVIDIA driver <code>595.112.07</code> (CUDA 13 runtime) &middot; PolyStrata <code>v0.2.20-poly.11</code> / <code>strata-poly 0.1.66</code>.</dd>
+            <dd><strong>Ubuntu 26.04.1 LTS</strong> &middot; Kernel <code>7.0.0-48-generic</code><br>NVIDIA driver <code>595.112.07</code> (CUDA 13 runtime) &middot; <strong>Basalt-Ampere <code>v0.7.2-ampere.1</code></strong> (<code>sm_86</code>) &amp; <strong>PolyStrata <code>v0.2.20-poly.14</code> / <code>poly.11</code></strong>.</dd>
           </div>
         </dl>
 
@@ -861,16 +861,16 @@
             <text x="527" y="294" fill="var(--muted)" font-family="ui-monospace, monospace" font-size="10.5">1.7&ndash;6.5 s engine startup &middot; mmap on-demand PLE rows</text>
 
             <rect x="18" y="324" width="924" height="34" rx="8" fill="var(--surface-alt)" stroke="var(--border)" />
-            <text x="480" y="345" text-anchor="middle" fill="var(--text)" font-family="ui-monospace, monospace" font-size="11.5" font-weight="700">Runtime: Ubuntu 26.04.1 LTS &middot; Kernel 7.0.0-48-generic &middot; Driver 595.112.07 (CUDA 13) &middot; PolyStrata strata-poly 0.1.66 &middot; systemd PL units</text>
+            <text x="480" y="345" text-anchor="middle" fill="var(--text)" font-family="ui-monospace, monospace" font-size="11.5" font-weight="700">Runtime: Ubuntu 26.04.1 LTS &middot; Kernel 7.0.0-48-generic &middot; Driver 595.112.07 (CUDA 13) &middot; Basalt-Ampere &amp; PolyStrata &middot; systemd PL units</text>
           </svg>
           <figcaption>Figure 1: Complete workstation hardware and thermal topology dedicated to local Qwen4-35B inference.</figcaption>
         </figure>
       </section>
 
       <section id="architecture" aria-labelledby="architecture-heading">
-        <h2 id="architecture-heading">2. Engine Architecture: How PolyStrata Fits 35B into 8 GB VRAM</h2>
+        <h2 id="architecture-heading">2. Engine Architecture: PolyStrata &amp; Basalt-Ampere on 8 GB VRAM</h2>
         <p>
-          Before settling on <strong>PolyStrata</strong>, we ran earlier experiments with <a href="https://github.com/ggml-org/llama.cpp">llama.cpp</a> and upstream <a href="https://github.com/Niko1221/Strata">Strata</a>. We ultimately chose <a href="https://github.com/simplexai-labs/PolyStrata">PolyStrata</a> (developed by <code>simplexai-labs</code>, building on <a href="https://github.com/Niko1221/Strata">Strata</a> by <code>Niko1221</code>) because of the compelling throughput and 8 GB VRAM efficiency figures declared by the project&mdash;especially its profile-guided expert caching, pipelined PCIe staging, and tiered BasinKV attention. Full credit goes to the PolyStrata and Strata maintainers for making this class of model practical on 8 GB consumer GPUs.
+          Our engine progression moved from <a href="https://github.com/ggml-org/llama.cpp">llama.cpp</a> and upstream <a href="https://github.com/Niko1221/Strata">Strata</a> to <a href="https://github.com/simplexai-labs/PolyStrata">PolyStrata</a> (by <code>simplexai-labs</code>, built on Strata), and subsequently to <a href="https://github.com/dunkman/Basalt-Ampere">Basalt-Ampere</a> (the NVIDIA Ampere <code>sm_86</code> port of upstream <a href="https://github.com/jesdga95/basalt">Basalt</a>). Full credit goes to the maintainers of all four projects for making 35B MoE execution genuinely fast on 8 GB consumer GPUs.
         </p>
         <p>
           <strong>Qwen4-35B-A3B</strong> (<code>qwen4exp</code>) combines two structural advantages for memory-constrained hardware:
@@ -883,6 +883,24 @@
         <p>
           PolyStrata exploits both properties simultaneously. A precomputed <code>--expert-profile</code> ranks all 10,496 experts by empirical activation frequency. At startup, <code>strata-poly</code> fills the available VRAM arena with the hottest experts, pins the remaining cold experts into page-locked host RAM, and routes on the host CPU (<code>40 round trips &times; 9 &mu;s = 0.34 ms</code>) while pipelining missed-expert PCIe DMA transfers ahead of execution via <code>--stage-ring 1 --stage-next 1</code>.
         </p>
+
+        <h3>Basalt-Ampere Architecture &amp; <code>sm_86</code> Adaptation</h3>
+        <p>
+          <a href="https://github.com/dunkman/Basalt-Ampere">Basalt-Ampere</a> (<code>v0.7.2-ampere.1</code>) changes the decode execution model on 8 GB cards:
+        </p>
+        <ul>
+          <li><strong>Adaptive VRAM expert cache + AVX-2 CPU tier:</strong> Missed experts execute directly on the 15-thread AVX-2 CPU tier while adaptive swaps keep hot experts resident in VRAM (<code>hit=77.8&ndash;80.1%</code>, <strong><code>pcie=0.0%</code> during decode</strong>).</li>
+          <li><strong>Device-planned MoE tail (<code>DM_PAIRS</code>):</strong> Formats covered by fused CUDA kernels (<code>EXL3 3.65bpw</code>, <code>EXL3 4.17bpw</code>, <code>UD-IQ4_XS</code>) activate <code>decode device-planned tail + grouped kernels</code> across all <strong>40/40 layers</strong>. By contrast, <code>GSQ-RCO IQ3_XXS</code> and layers 0&ndash;23 of <code>UD-Q3_K_XL</code> fall back with <code>device-planned MoE tail is off</code>, capping decode around <code>108&ndash;123 tok/s</code>.</li>
+          <li><strong>DFlash 2 speculative decoding (<code>--spec 8</code>):</strong> Holds <code>242.5 MiB</code> of pinned draft codebooks and hits <strong>77.3&ndash;79.1% draft acceptance</strong> (<code>dl=4.13&ndash;4.28</code> tokens/window; up to <code>85.4%</code> on hard math), pushing aggregate decode to <strong>142.3&ndash;144.6 tok/s</strong> (<code>164.8&ndash;169.3 tok/s</code> on <code>qa3</code>).</li>
+          <li><strong>Direct NVMe n-gram streaming (<code>--ple-io direct</code>):</strong> Reads the <code>23.4 GiB</code> <code>Q8_0</code> Per-Layer Embedding table (160M rows) via OS page cache with <code>0 MiB</code> VRAM and <code>0 MiB</code> pinned RAM.</li>
+        </ul>
+
+        <div class="callout warn">
+          <div class="callout-title">Ampere (<code>sm_86</code>) Packaging Pitfalls: <code>hc_fp8</code> &amp; <code>--ngram-from-base</code></div>
+          <p>
+            Two pack-format traps must be avoided on the RTX 3060 Ti: (1) upstream <code>Qwen4-35B-A3B-NVFP4.basalt</code> (<code>--one-copy</code>) stores hyper-connections strictly in <code>hc_fp8</code> and aborts on Ampere with <code>fp8_a8_gemm requires sm_89 or higher; SIGABRT</code>&mdash;converting locally with <code>tools/convert/convert.py</code> generates native <code>hc8</code> hyper-connections; (2) standalone EXL3 checkpoints ship <code>128</code>-wide <code>ngram_embedding.safetensors</code> rows whereas Basalt's EXL3R table expects <code>160</code>-wide rows, requiring <code>--ngram-from-base</code> against the base Qwen4 BF16 checkpoint alongside <code>--dense-q8-0</code>.
+          </p>
+        </div>
 
         <figure class="diagram-card">
           <svg viewBox="0 0 960 390" role="img" aria-labelledby="arch-svg-title arch-svg-desc" xmlns="http://www.w3.org/2000/svg">
@@ -994,26 +1012,23 @@ strata-poly: the expert cache 2319 -&gt; 2303 experts (3.66 GiB) for the VRAM fr
 
         <div class="two-col">
           <div class="card">
-            <h3>BasinKV (Tiered Sparse GPU + Pinned Host int8)</h3>
+            <h3>Basalt Paged Elastic KV (<code>kv: fp16</code>, <code>kv-resident: 20480</code>)</h3>
             <p>
-              Enabled with <code>--basinkv --basinkv-resident 8192</code>. Keeps an exact <strong>FP16 hot slab</strong> of up to 8,192 tokens on the GPU (<code>4 sink + 496 sparse + 12 local</code> blocks of <code>B=16</code>, <code>cap=8</code>) alongside a compact <strong>QuEST</strong> retrieval index (<code>alpha=0.25, beta=0.10</code>). Full history lives in <code>int8</code> pinned host RAM over UVA.
+              Keeps uncompressed <strong>FP16 KV</strong> on GPU for up to 20,480 resident tokens (<code>0.5/0.9 GiB</code> at 256K), paging colder blocks cleanly to host RAM beyond 20K.
             </p>
             <ul>
-              <li><strong>256K footprint:</strong> <code>356.6 MiB</code> GPU + <code>2,860 MiB</code> pinned RAM.</li>
-              <li><strong>512K footprint:</strong> <code>536.9 MiB</code> GPU + <code>5,720 MiB</code> pinned RAM.</li>
-              <li><strong>Sweet spot:</strong> Below 8K tokens, attention is 100% exact FP16 on GPU with zero PCIe KV fetch.</li>
+              <li><strong>Quality lift:</strong> Upgrading <code>EXL3 3.65bpw</code> from <code>int8</code> KV + <code>Q6_K</code> dense to <code>fp16</code> KV + <code>Q8_0</code> dense/n-gram lifted 64K accuracy to <strong>75/77 (97.4%)</strong> and sustained <strong>74/77 (15/15 code)</strong> at 256K.</li>
+              <li><strong>Dynamic vision:</strong> <code>--vision dynamic</code> borrows expert slots only during image reads (<code>0 MiB</code> standing VRAM).</li>
             </ul>
           </div>
 
           <div class="card">
-            <h3>Dense Quantized KV (<code>--kv q8_0</code>)</h3>
+            <h3>PolyStrata BasinKV &amp; Dense <code>Q8_0</code></h3>
             <p>
-              Stores all attention tokens densely in 8-bit quantized form at <strong>544 bytes per row</strong> without sparse top-k selection. Eliminates BasinKV indexing overhead during prefill, at the cost of linear VRAM scaling with context length.
+              <strong>BasinKV</strong> (<code>--basinkv --basinkv-resident 8192</code>) keeps an exact <strong>FP16 hot slab</strong> up to 8,192 tokens on GPU (<code>356.6 MiB</code> at 256K, <code>536.9 MiB</code> at 512K) and cold <code>int8</code> history in pinned RAM (<code>2,860 MiB</code> / <code>5,720 MiB</code>).
             </p>
             <ul>
-              <li><strong>128K on UD-IQ2_XS:</strong> Leaves enough VRAM for <code>4,421 / 10,496</code> cached experts (<code>4.1 GiB</code>).</li>
-              <li><strong>Prefill peak:</strong> Reaches <code>1,154&ndash;1,181 tok/s</code> at 63.4K and passed a <strong>117,446-token dense needle</strong> at <code>1,036 tok/s</code> prefill / <code>85.6 tok/s</code> decode.</li>
-              <li><strong>Trade-off:</strong> On 8 GB VRAM, 128K dense leaves little room for <code>UD-IQ4_XS</code> experts; best paired with <code>UD-IQ2_XS</code>.</li>
+              <li><strong>Dense <code>--kv q8_0</code>:</strong> <code>544 bytes/row</code> with zero sparse selection overhead&mdash;fits <code>4,421</code> experts on <code>UD-IQ2_XS</code> at 128K (<code>1,154&ndash;1,181 tok/s</code> prefill, <code>117K</code> needle PASS).</li>
             </ul>
           </div>
         </div>
@@ -1033,7 +1048,99 @@ strata-poly: the expert cache 2319 -&gt; 2303 experts (3.66 GiB) for the VRAM fr
           </p>
         </div>
 
-        <h3>Definitive Three-Tier Memory Footprint (<code>UD-IQ4_XS</code>, 256K BasinKV <code>r8k</code>)</h3>
+        <h3>Production Three-Tier Memory Footprint: Basalt-Ampere (<code>EXL3 3.65bpw Q8</code>, 256K <code>fp16</code> KV)</h3>
+        <p>
+          In our active Basalt-Ampere production setup, <strong>2,653 EXL3 3.65bpw hot experts</strong>, <code>Q8_0</code> dense projections, <code>hc8</code>, and DFlash 2 GPU lanes occupy <strong>5.8 GiB</strong> in VRAM beside <strong>0.5&ndash;0.9 GiB</strong> of elastic paged <code>fp16</code> KV (<code>kv-resident=20480</code>) and the <strong>384 MiB</strong> CUDA reserve (<code>7,509 MiB</code> peak); <strong>13.36 GiB</strong> of EXL3 experts stay page-locked in DDR RAM (15-thread AVX-2 CPU tier, <strong><code>pcie=0.0%</code> during decode</strong>, zero SSD expert reads); and the <strong>23.4 GiB <code>Q8_0</code> n-gram table</strong> streams on demand from NVMe via <code>--ple-io direct</code>.
+        </p>
+
+        <figure class="diagram-card">
+          <svg viewBox="0 0 960 475" role="img" aria-labelledby="basalt-tier-title basalt-tier-desc" xmlns="http://www.w3.org/2000/svg">
+            <title id="basalt-tier-title">Basalt-Ampere 3-tier VRAM, RAM, and NVMe SSD allocation for EXL3 3.65bpw Q8 at 256K FP16 KV</title>
+            <desc id="basalt-tier-desc">Proportional stacked allocation diagram for Basalt-Ampere 256K production config across 8,192 MiB VRAM (5.8 GiB core plus 2,653 EXL3 experts, 0.5-0.9 GiB paged FP16 KV, 384 MiB reserve), 61 GiB usable RAM (13.36 GiB page-locked EXL3 experts, 1.62 GiB aux, paged FP16 KV backing), and 39.18 GiB NVMe pack (23.4 GiB Q8_0 n-gram streamed via --ple-io direct).</desc>
+            <defs>
+              <marker id="arr-basalt-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--accent)" />
+              </marker>
+              <marker id="arr-basalt-m" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--muted)" />
+              </marker>
+            </defs>
+
+            <rect x="18" y="16" width="924" height="128" rx="10" fill="var(--bg)" stroke="var(--accent)" stroke-width="1.5" />
+            <text x="34" y="38" fill="var(--accent)" font-family="ui-monospace, monospace" font-size="12" font-weight="700">TIER 1 &middot; GPU VRAM &middot; BASALT-AMPERE (RTX 3060 Ti &mdash; 8,192 MiB &middot; 130 W)</text>
+            <text x="926" y="38" text-anchor="end" fill="var(--muted)" font-family="ui-monospace, monospace" font-size="11">Peak active: 7,509 MiB &middot; max 79 &deg;C</text>
+
+            <rect x="34" y="48" width="647" height="32" rx="4" fill="var(--accent-soft)" stroke="var(--accent)" />
+            <text x="357" y="68" text-anchor="middle" fill="var(--accent)" font-family="ui-monospace, monospace" font-size="11" font-weight="700">2,653 EXL3 3.65bpw Experts + Q8_0 Dense + hc8 + DFlash 2 (5.8 GiB &middot; 72.5%)</text>
+
+            <rect x="681" y="48" width="100" height="32" rx="3" fill="var(--ok-soft)" stroke="var(--ok)" />
+            <text x="731" y="68" text-anchor="middle" fill="var(--ok)" font-family="ui-monospace, monospace" font-size="10" font-weight="700">KV 0.5&ndash;0.9 GiB</text>
+
+            <rect x="781" y="48" width="42" height="32" rx="3" fill="var(--warn-soft)" stroke="var(--warn)" />
+            <text x="802" y="68" text-anchor="middle" fill="var(--warn)" font-family="ui-monospace, monospace" font-size="9.5" font-weight="700">Rsv</text>
+
+            <rect x="823" y="48" width="103" height="32" rx="3" fill="var(--surface-alt)" stroke="var(--border)" />
+            <text x="874" y="68" text-anchor="middle" fill="var(--muted)" font-family="ui-monospace, monospace" font-size="9.5">Scratch/Idle</text>
+
+            <rect x="34" y="90" width="520" height="42" rx="6" fill="var(--ok-soft)" stroke="var(--ok)" />
+            <text x="44" y="108" fill="var(--ok)" font-family="ui-monospace, monospace" font-size="11" font-weight="700">Paged Elastic FP16 KV (256K): 0.5&ndash;0.9 GiB (kv-resident=20480)</text>
+            <text x="44" y="124" fill="var(--muted)" font-family="ui-monospace, monospace" font-size="10.5">Exact FP16 up to 20,480 tok on GPU; long sessions page cleanly to RAM</text>
+
+            <rect x="566" y="90" width="360" height="42" rx="6" fill="var(--warn-soft)" stroke="var(--warn)" />
+            <text x="576" y="108" fill="var(--warn)" font-family="ui-monospace, monospace" font-size="11" font-weight="700">384 MiB Reserve &middot; Vision Dynamic &middot; 40/40 Tail</text>
+            <text x="576" y="124" fill="var(--muted)" font-family="ui-monospace, monospace" font-size="10.5">0 MiB standing vision VRAM; all 40 layers run device-planned tail</text>
+
+            <line x1="255" y1="146" x2="255" y2="174" stroke="var(--accent)" stroke-width="2" marker-start="url(#arr-basalt-a)" marker-end="url(#arr-basalt-a)" />
+            <text x="265" y="164" fill="var(--accent)" font-family="ui-monospace, monospace" font-size="10.5" font-weight="700">Adaptive GPU hit 77.8% (256K) &middot; decode PCIe=0.0% (misses run on 15-thread AVX-2 CPU)</text>
+
+            <rect x="18" y="178" width="924" height="128" rx="10" fill="var(--bg)" stroke="var(--border)" stroke-width="1.5" />
+            <text x="34" y="200" fill="var(--text)" font-family="ui-monospace, monospace" font-size="12" font-weight="700">TIER 2 &middot; SYSTEM RAM (64 GB DDR &mdash; 61.0 GiB usable)</text>
+            <text x="926" y="200" text-anchor="end" fill="var(--muted)" font-family="ui-monospace, monospace" font-size="11">Zero swap &middot; 0 SSD expert reads</text>
+
+            <rect x="34" y="210" width="195" height="32" rx="4" fill="var(--accent-soft)" stroke="var(--accent)" />
+            <text x="131" y="230" text-anchor="middle" fill="var(--accent)" font-family="ui-monospace, monospace" font-size="10.5" font-weight="700">13.36 GiB EXL3 Experts</text>
+
+            <rect x="229" y="210" width="24" height="32" rx="3" fill="var(--purple-soft)" stroke="var(--purple)" />
+            <text x="241" y="230" text-anchor="middle" fill="var(--purple)" font-family="ui-monospace, monospace" font-size="9" font-weight="700">Aux</text>
+
+            <rect x="253" y="210" width="80" height="32" rx="3" fill="var(--ok-soft)" stroke="var(--ok)" />
+            <text x="293" y="230" text-anchor="middle" fill="var(--ok)" font-family="ui-monospace, monospace" font-size="9.5" font-weight="700">Paged KV</text>
+
+            <rect x="333" y="210" width="593" height="32" rx="4" fill="var(--surface-alt)" stroke="var(--border)" />
+            <text x="629" y="230" text-anchor="middle" fill="var(--muted)" font-family="ui-monospace, monospace" font-size="11">Free RAM + OS Page Cache (~40.5 GiB &middot; caches 23.4 GiB Q8_0 n-gram pages)</text>
+
+            <rect x="34" y="252" width="440" height="42" rx="6" fill="var(--accent-soft)" stroke="var(--accent)" />
+            <text x="44" y="270" fill="var(--accent)" font-family="ui-monospace, monospace" font-size="11" font-weight="700">13.36 GiB Page-Locked EXL3 3.65bpw Experts (pool=15)</text>
+            <text x="44" y="286" fill="var(--muted)" font-family="ui-monospace, monospace" font-size="10.5">100% resident pool in RAM; adaptive swaps keep GPU cache hot</text>
+
+            <rect x="486" y="252" width="440" height="42" rx="6" fill="var(--purple-soft)" stroke="var(--purple)" />
+            <text x="496" y="270" fill="var(--purple)" font-family="ui-monospace, monospace" font-size="11" font-weight="700">Pinned Aux &amp; Paged KV Backing (~1.6 GiB + overflow)</text>
+            <text x="496" y="286" fill="var(--muted)" font-family="ui-monospace, monospace" font-size="10.5">515 MiB Q8_0 emb + 242.5 MiB DFlash 2 + 864 MiB vision + FP16 KV overflow</text>
+
+            <line x1="210" y1="310" x2="210" y2="338" stroke="var(--accent)" stroke-width="2" marker-start="url(#arr-basalt-a)" />
+            <text x="220" y="328" fill="var(--accent)" font-family="ui-monospace, monospace" font-size="10.5" font-weight="700">Startup load once (4.4 s): 16.1 GiB staged to GPU + RAM</text>
+
+            <line x1="650" y1="310" x2="650" y2="338" stroke="var(--muted)" stroke-width="2" stroke-dasharray="4 3" marker-start="url(#arr-basalt-m)" />
+            <text x="660" y="328" fill="var(--muted)" font-family="ui-monospace, monospace" font-size="10.5">--ple-io direct (OS page cache)</text>
+
+            <rect x="18" y="342" width="924" height="118" rx="10" fill="var(--bg)" stroke="var(--border)" stroke-width="1.5" />
+            <text x="34" y="364" fill="var(--text)" font-family="ui-monospace, monospace" font-size="12" font-weight="700">TIER 3 &middot; NVMe SSD STORAGE (39.18 GiB Single Pack: Qwen4-35B-A3B-EXL3-3.65-Q8.basalt)</text>
+            <text x="926" y="364" text-anchor="end" fill="var(--muted)" font-family="ui-monospace, monospace" font-size="11">Built with --dense-q8-0 --ngram-from-base</text>
+
+            <rect x="34" y="376" width="390" height="70" rx="6" fill="var(--accent-soft)" stroke="var(--accent)" />
+            <text x="46" y="396" fill="var(--accent)" font-family="ui-monospace, monospace" font-size="12" font-weight="700">15.77 GiB &middot; EXL3 Experts + Q8_0 Dense + DFlash 2 + Vision</text>
+            <text x="46" y="415" fill="var(--text)" font-family="ui-monospace, monospace" font-size="11">EXL3 3.65bpw experts (13.27 GiB) + Q8_0 dense (0.75 GiB) +</text>
+            <text x="46" y="433" fill="var(--muted)" font-family="ui-monospace, monospace" font-size="10.5">hc8 (0.34 GiB) + DFlash 2 (0.51 GiB) + vision (0.84 GiB) &middot; loaded in 4.4 s.</text>
+
+            <rect x="436" y="376" width="490" height="70" rx="6" fill="var(--surface-alt)" stroke="var(--border)" />
+            <text x="448" y="396" fill="var(--text)" font-family="ui-monospace, monospace" font-size="12" font-weight="700">23.4 GiB &middot; Q8_0 N-Gram Table (160,003,584 rows)</text>
+            <text x="448" y="415" fill="var(--muted)" font-family="ui-monospace, monospace" font-size="10.5">Sourced from base Qwen4 BF16 checkpoint (--ngram-from-base, 160-wide rows);</text>
+            <text x="448" y="433" fill="var(--muted)" font-family="ui-monospace, monospace" font-size="10.5">streamed row-by-row via --ple-io direct (0 MiB VRAM / 0 MiB pinned RAM).</text>
+          </svg>
+          <figcaption>Figure 3a: Proportional 3-tier memory allocation for Basalt-Ampere (<code>EXL3 3.65bpw Q8</code>, 256K paged <code>fp16</code> KV, <code>kv-resident=20480</code>).</figcaption>
+        </figure>
+
+        <h3>Reference PolyStrata Three-Tier Footprint (<code>UD-IQ4_XS</code>, 256K BasinKV <code>r8k</code>)</h3>
         <p>
           In the final tuned configuration, the <strong>10,496 routed experts</strong>, <strong>256K context KV cache</strong>, and <strong>model weights</strong> partition cleanly across GPU VRAM, page-locked system RAM, and NVMe SSD with zero runtime disk reads for experts: <strong>2,319 hot experts</strong> (<code>3,780 MiB</code>) plus the <strong>356.6 MiB BasinKV GPU tier</strong> and <strong>384 MiB CUDA Graph reserve</strong> sit in the 8 GB RTX 3060 Ti; the remaining <strong>8,177 cold experts</strong> (<code>9,160</code> pinned slots in <code>14.8 GiB</code>), the <strong>2,860 MiB <code>int8</code> BasinKV cold reserve</strong> (262,144 tokens &times; 11 full-attention layers), and the <strong>8,192 MiB auto conversation cache</strong> stay pinned in DDR RAM; while the NVMe SSD feeds Shard 1 (<code>20.52 GB</code>) once at startup (<code>4.6&ndash;6.5 s</code>) and keeps Shard 2 (<code>11.52 GB</code> PLE) memory-mapped via the OS page cache.
         </p>
@@ -1134,7 +1241,7 @@ strata-poly: the expert cache 2319 -&gt; 2303 experts (3.66 GiB) for the VRAM fr
             <text x="618" y="415" fill="var(--muted)" font-family="ui-monospace, monospace" font-size="10.5">Per-Layer Embeddings kept memory-mapped</text>
             <text x="618" y="433" fill="var(--muted)" font-family="ui-monospace, monospace" font-size="10.5">(mmap) &middot; 0 MiB VRAM / 0 MiB pinned RAM.</text>
           </svg>
-          <figcaption>Figure 3: Proportional 3-tier memory allocation across GPU VRAM, System RAM, and NVMe SSD for the definitive 256K BasinKV <code>r8k</code> production setup.</figcaption>
+          <figcaption>Figure 3b: Proportional 3-tier memory allocation across GPU VRAM, System RAM, and NVMe SSD for PolyStrata 256K BasinKV <code>r8k</code> (<code>UD-IQ4_XS</code>).</figcaption>
         </figure>
       </section>
 
@@ -1196,15 +1303,15 @@ strata-poly: the expert cache 2319 -&gt; 2303 experts (3.66 GiB) for the VRAM fr
 
         <div tabindex="0" role="region" aria-labelledby="cat-breakdown-cap" class="table-wrapper">
           <table>
-            <caption id="cat-breakdown-cap">Table 2: Per-category accuracy across all 7 domains (77 questions total, temperature=0)</caption>
+            <caption id="cat-breakdown-cap">Table 2: Per-category accuracy across all 7 domains (77 questions total, temperature=0, tuned 130 W low-effort runs)</caption>
             <thead>
               <tr>
                 <th scope="col">Domain</th>
                 <th scope="col" class="num">Questions</th>
                 <th scope="col" class="num">Remote Q4 Ref</th>
-                <th scope="col" class="num">UD-IQ4_XS (256K r2k &rarr; r8k)</th>
-                <th scope="col" class="num">UD-IQ2_XS (256K r8k)</th>
-                <th scope="col" class="num">UD-IQ2_XS (64K FP16)</th>
+                <th scope="col" class="num">Basalt EXL3 3.65 Q8 (64K / 256K)</th>
+                <th scope="col" class="num">PolyStrata p14 GSQ-RCO IQ3_XXS</th>
+                <th scope="col" class="num">PolyStrata p14 UD-IQ4_XS</th>
               </tr>
             </thead>
             <tbody>
@@ -1213,211 +1320,324 @@ strata-poly: the expert cache 2319 -&gt; 2303 experts (3.66 GiB) for the VRAM fr
                 <td class="num">15</td>
                 <td class="num">15/15 (100%)</td>
                 <td class="num"><strong>15/15 (100%)</strong></td>
-                <td class="num">14/15 (93.3%)</td>
-                <td class="num">15/15 (100%)</td>
+                <td class="num"><strong>15/15 (100%)</strong></td>
+                <td class="num"><strong>15/15 (100%)</strong></td>
               </tr>
               <tr>
                 <th scope="row"><code>math</code> (algebra, NT, combinatorics)</th>
                 <td class="num">18</td>
                 <td class="num">18/18 (100%)</td>
                 <td class="num"><strong>18/18 (100%)</strong></td>
-                <td class="num">18/18 (100%)</td>
-                <td class="num">17/18 (94.4%)</td>
+                <td class="num"><strong>18/18 (100%)</strong></td>
+                <td class="num"><strong>18/18 (100%)</strong></td>
               </tr>
               <tr>
                 <th scope="row"><code>reason</code> (Bayes, CRT traps)</th>
                 <td class="num">9</td>
                 <td class="num">9/9 (100%)</td>
                 <td class="num"><strong>9/9 (100%)</strong></td>
-                <td class="num">9/9 (100%)</td>
-                <td class="num">9/9 (100%)</td>
+                <td class="num"><strong>9/9 (100%)</strong></td>
+                <td class="num"><strong>9/9 (100%)</strong></td>
               </tr>
               <tr>
                 <th scope="row"><code>instr</code> (JSON, lipogram, format)</th>
                 <td class="num">7</td>
                 <td class="num">7/7 (100%)</td>
                 <td class="num"><strong>7/7 (100%)</strong></td>
-                <td class="num">7/7 (100%)</td>
-                <td class="num">7/7 (100%)</td>
+                <td class="num"><strong>7/7 (100%)</strong></td>
+                <td class="num"><strong>7/7 (100%)</strong></td>
               </tr>
               <tr>
                 <th scope="row"><code>logic</code> (puzzles, CSP, BFS)</th>
                 <td class="num">10</td>
                 <td class="num">9/10 (90.0%)</td>
-                <td class="num">9/10 (90.0%)</td>
-                <td class="num">9/10 (90.0%)</td>
-                <td class="num">9/10 (90.0%)</td>
+                <td class="num"><strong>10/10</strong> (64K) &middot; 9/10 (256K)</td>
+                <td class="num"><strong>10/10 (100%)</strong></td>
+                <td class="num"><strong>10/10 (100%)</strong></td>
               </tr>
               <tr>
                 <th scope="row"><code>know</code> (factual, EN&rarr;FR, grammar)</th>
                 <td class="num">4</td>
                 <td class="num">3/4 (75.0%)</td>
                 <td class="num">3/4 (75.0%)</td>
-                <td class="num"><strong>4/4 (100%)</strong></td>
+                <td class="num">3/4 (75.0%)</td>
                 <td class="num">3/4 (75.0%)</td>
               </tr>
               <tr class="ok-row">
                 <th scope="row"><code>xhard</code> (2K&ndash;8K token <code>&lt;think&gt;</code>)</th>
                 <td class="num">14</td>
                 <td class="num">13/14 (92.9%)</td>
-                <td class="num">12/14 (r2k) &rarr; <strong>14/14 (100% r8k)</strong>*</td>
+                <td class="num"><strong>13/14 (92.9%)</strong></td>
+                <td class="num"><strong>13/14 (92.9%)</strong></td>
                 <td class="num">12/14 (85.7%)</td>
-                <td class="num">13/14 (92.9%)</td>
               </tr>
               <tr class="highlight-row">
                 <th scope="row"><strong>Combined 77-Question Total</strong></th>
                 <td class="num"><strong>77</strong></td>
                 <td class="num"><strong>74/77 (96.1%)</strong></td>
-                <td class="num"><strong>73/77 (r2k) &middot; 75/77* (r8k)</strong></td>
-                <td class="num"><strong>73/77 (94.8%)</strong></td>
-                <td class="num"><strong>73/77 (94.8%)</strong></td>
+                <td class="num"><strong>75/77 (97.4%) &middot; 74/77 (96.1%)</strong></td>
+                <td class="num"><strong>75/77 (97.4%)</strong></td>
+                <td class="num"><strong>74/77 (96.1%)</strong></td>
               </tr>
             </tbody>
           </table>
         </div>
 
         <p>
-          <em>* On <code>UD-IQ4_XS</code>, the full 77-question pass ran at <code>r2k</code> (<code>61/63</code> on <code>qa</code>+<code>qa2</code>, <code>12/14</code> on <code>qa3</code>). Raising the BasinKV hot slab to <code>r8k</code> specifically targets chains exceeding 2,048 tokens and was re-validated on <code>qa3</code>, hitting <strong>14/14</strong> at 150 W and <strong>13/14</strong> at 130 W/120 W (missing only question #12, square-free integers up to 100,000, by off-by-one: <code>60793</code> vs. <code>60794</code> after 7,522 tokens).</em>
-        </p>
-        <p>
-          <strong>Key quality insight:</strong> Across standard coding, math, reasoning traps, and constrained instruction-following (<code>qa</code> + <code>qa2</code>), <code>UD-IQ4_XS</code> matches the remote Q4 baseline point-for-point (<strong>15/15</strong> execution-tested Python algorithms, <strong>18/18</strong> math, <strong>9/9</strong> reasoning, <strong>7/7</strong> strict instructions). Even 2-bit <code>UD-IQ2_XS</code> stays remarkably strong (<code>61/63</code> on <code>qa</code>+<code>qa2</code>, dropping one Python algorithm test), but diverges on deep multi-thousand-token <code>xhard</code> chains (<code>10&ndash;12/14</code> vs. <code>13&ndash;14/14</code> for <code>UD-IQ4_XS</code>).
+          <em>Note: In earlier high-effort PolyStrata runs (<code>150 W</code>), <code>UD-IQ4_XS</code> with <code>r8k</code> reached <code>14/14</code> on <code>qa3</code>. On both tuned <code>low</code>-effort production setups (<code>Basalt EXL3 3.65 Q8</code> and <code>PolyStrata GSQ-RCO IQ3_XXS</code>), <strong>15/15</strong> execution-tested Python problems and <strong>74&ndash;75/77</strong> total score are achieved consistently with much shorter latency.</em>
         </p>
       </section>
 
       <section id="quantizations" aria-labelledby="quantizations-heading">
-        <h2 id="quantizations-heading">5. Quantizations &amp; Context Scenarios Benchmarked</h2>
+        <h2 id="quantizations-heading">5. Quantizations &amp; Engines Benchmarked (Apples-to-Apples at 130 W)</h2>
         <p>
-          Combining the 77-question quality suite with <code>pf.py</code> and the extended 117K / 310K needle tests gives a complete view of how quantization, KV mode, and context length trade off on 8 GB VRAM:
+          Every primary configuration below was re-benchmarked under identical tuned thermal conditions (GPU <strong>130 W</strong>, CPU <strong>PL1 125 W / PL2 135 W / 5.0 GHz</strong>, <code>vram-reserve-mib: 384</code>, iGPU display offload), giving an apples-to-apples comparison across both <strong>Basalt-Ampere</strong> and <strong>PolyStrata <code>poly.14</code></strong>:
         </p>
 
         <figure class="diagram-card">
-          <svg viewBox="0 0 960 475" role="img" aria-labelledby="bench-svg-title bench-svg-desc" xmlns="http://www.w3.org/2000/svg">
-            <title id="bench-svg-title">Multi-series benchmark comparison across Qwen4-35B quantizations and KV modes</title>
-            <desc id="bench-svg-desc">Horizontal grouped bar chart comparing Decode tok/s, 8.7K cold prefill tok/s, and 63.4K cold prefill tok/s across six configurations: UD-IQ4_XS 256K r8k at 130 W (98.6 decode, 1738 8.7K, 1073 63.4K), UD-IQ4_XS 256K r8k at 120 W (95.8, 1665, 1015), UD-IQ4_XS 256K r2k at 150 W (97.1, 1420, 982), UD-IQ2_XS 256K r8k (98.3, 1545, 1000), UD-IQ2_XS 128K Dense Q8_0 (99.8, 1328, 1168), and UD-IQ2_XS 512K r8k (101.0 at 310K, 1685, 1044).</desc>
+          <svg viewBox="0 0 960 495" role="img" aria-labelledby="bench-svg-title bench-svg-desc" xmlns="http://www.w3.org/2000/svg">
+            <title id="bench-svg-title">130 W apples-to-apples benchmark comparison across Basalt-Ampere and PolyStrata poly.14</title>
+            <desc id="bench-svg-desc">Horizontal grouped bar chart comparing Aggregate Decode tok/s, 8.7K cold prefill tok/s, and 63.4K cold prefill tok/s on RTX 3060 Ti 8 GB at 130 W across six configurations: Basalt-Ampere EXL3 3.65bpw Q8 256K FP16 PROD (142.3 agg / 164.8 qa3 decode, 2,304 8.7K, 2,195 63.4K, 74/77), Basalt-Ampere EXL3 3.65bpw Q8 64K FP16 (144.6 agg / 169.3 qa3, 2,348 8.7K, 2,118 63.4K, 75/77), Basalt-Ampere EXL3 4.17bpw Q8 64K FP16 (129.8 agg / 151.1 qa3, 2,280 8.7K, 2,142 63.4K, 73/77), Basalt-Ampere UD-Q3_K_XL 64K int8 (108.4 agg, 3,015 peak 8.7K, 2,902 mean 63.4K, 72/77), PolyStrata poly.14 GSQ-RCO IQ3_XXS 256K r8k (135.7 agg / 145.3 qa3, 1,971 8.7K, 1,116 63.4K, 75/77), and PolyStrata poly.14 UD-IQ4_XS 256K r8k (101.7 agg, 1,738 8.7K, 1,081 63.4K, 74/77).</desc>
 
-            <text x="22" y="30" fill="var(--text)" font-family="system-ui, sans-serif" font-size="13.5" font-weight="700">Configuration &amp; Quality / Cache</text>
-            <text x="305" y="30" fill="var(--text)" font-family="system-ui, sans-serif" font-size="13.5" font-weight="700">Decode (tok/s)</text>
-            <text x="305" y="45" fill="var(--muted)" font-family="ui-monospace, monospace" font-size="10.5">Scale 0&ndash;110 tok/s</text>
+            <text x="22" y="30" fill="var(--text)" font-family="system-ui, sans-serif" font-size="13.5" font-weight="700">Engine &amp; Quantization (All @ 130 W Tuned)</text>
+            <text x="305" y="30" fill="var(--text)" font-family="system-ui, sans-serif" font-size="13.5" font-weight="700">Agg Decode (tok/s)</text>
+            <text x="305" y="45" fill="var(--muted)" font-family="ui-monospace, monospace" font-size="10.5">Scale 0&ndash;160 tok/s (+ qa3 peak)</text>
             <text x="575" y="30" fill="var(--text)" font-family="system-ui, sans-serif" font-size="13.5" font-weight="700">Cold Prefill Throughput (tok/s)</text>
-            <text x="575" y="45" fill="var(--muted)" font-family="ui-monospace, monospace" font-size="10.5">Mean across pf.py seeds (0&ndash;1,900 tok/s)</text>
+            <text x="575" y="45" fill="var(--muted)" font-family="ui-monospace, monospace" font-size="10.5">Mean across pf.py seeds (0&ndash;3,200 tok/s)</text>
 
             <rect x="22" y="54" width="12" height="10" rx="2" fill="var(--purple-soft)" stroke="var(--purple)" stroke-width="1.5" />
-            <text x="40" y="63" fill="var(--text)" font-family="ui-monospace, monospace" font-size="11">Decode (tok/s)</text>
-            <rect x="158" y="54" width="12" height="10" rx="2" fill="var(--accent-soft)" stroke="var(--accent)" stroke-width="1.5" />
-            <text x="176" y="63" fill="var(--text)" font-family="ui-monospace, monospace" font-size="11">8.7K Cold Prefill</text>
-            <rect x="308" y="54" width="12" height="10" rx="2" fill="var(--ok-soft)" stroke="var(--ok)" stroke-width="1.5" />
-            <text x="326" y="63" fill="var(--text)" font-family="ui-monospace, monospace" font-size="11">63.4K Cold Prefill</text>
+            <text x="40" y="63" fill="var(--text)" font-family="ui-monospace, monospace" font-size="11">77q Agg Decode (tok/s)</text>
+            <rect x="206" y="54" width="12" height="10" rx="2" fill="var(--accent-soft)" stroke="var(--accent)" stroke-width="1.5" />
+            <text x="224" y="63" fill="var(--text)" font-family="ui-monospace, monospace" font-size="11">8.7K Cold Prefill</text>
+            <rect x="356" y="54" width="12" height="10" rx="2" fill="var(--ok-soft)" stroke="var(--ok)" stroke-width="1.5" />
+            <text x="374" y="63" fill="var(--text)" font-family="ui-monospace, monospace" font-size="11">63.4K Cold Prefill</text>
 
-            <line x1="305" y1="74" x2="305" y2="432" stroke="var(--border)" stroke-width="1.5" />
-            <line x1="487" y1="74" x2="487" y2="432" stroke="var(--border)" stroke-dasharray="3 3" />
-            <text x="487" y="445" text-anchor="middle" fill="var(--muted)" font-family="ui-monospace, monospace" font-size="10">100</text>
+            <line x1="305" y1="74" x2="305" y2="444" stroke="var(--border)" stroke-width="1.5" />
+            <line x1="405" y1="74" x2="405" y2="444" stroke="var(--border)" stroke-dasharray="3 3" />
+            <text x="405" y="458" text-anchor="middle" fill="var(--muted)" font-family="ui-monospace, monospace" font-size="10">100</text>
+            <line x1="455" y1="74" x2="455" y2="444" stroke="var(--border)" stroke-dasharray="3 3" />
+            <text x="455" y="458" text-anchor="middle" fill="var(--muted)" font-family="ui-monospace, monospace" font-size="10">150</text>
 
-            <line x1="575" y1="74" x2="575" y2="432" stroke="var(--border)" stroke-width="1.5" />
-            <line x1="738" y1="74" x2="738" y2="432" stroke="var(--border)" stroke-dasharray="3 3" />
-            <text x="738" y="445" text-anchor="middle" fill="var(--muted)" font-family="ui-monospace, monospace" font-size="10">1,000</text>
-            <line x1="869" y1="74" x2="869" y2="432" stroke="var(--border)" stroke-dasharray="3 3" />
-            <text x="869" y="445" text-anchor="middle" fill="var(--muted)" font-family="ui-monospace, monospace" font-size="10">1,800</text>
+            <line x1="575" y1="74" x2="575" y2="444" stroke="var(--border)" stroke-width="1.5" />
+            <line x1="672" y1="74" x2="672" y2="444" stroke="var(--border)" stroke-dasharray="3 3" />
+            <text x="672" y="458" text-anchor="middle" fill="var(--muted)" font-family="ui-monospace, monospace" font-size="10">1,000</text>
+            <line x1="769" y1="74" x2="769" y2="444" stroke="var(--border)" stroke-dasharray="3 3" />
+            <text x="769" y="458" text-anchor="middle" fill="var(--muted)" font-family="ui-monospace, monospace" font-size="10">2,000</text>
+            <line x1="866" y1="74" x2="866" y2="444" stroke="var(--border)" stroke-dasharray="3 3" />
+            <text x="866" y="458" text-anchor="middle" fill="var(--muted)" font-family="ui-monospace, monospace" font-size="10">3,000</text>
 
-            <rect x="14" y="76" width="932" height="56" rx="8" fill="var(--accent-soft)" fill-opacity="0.35" stroke="var(--accent)" stroke-width="1" />
-            <text x="24" y="99" fill="var(--text)" font-family="system-ui, sans-serif" font-size="12.5" font-weight="700">UD-IQ4_XS &middot; 256K r8k (130 W) [PROD]</text>
-            <text x="24" y="117" fill="var(--accent)" font-family="ui-monospace, monospace" font-size="10.5" font-weight="700">2,319 exp &middot; qa3 13/14 (14/14 @150W)</text>
-            <rect x="305" y="95" width="179" height="18" rx="3" fill="var(--purple-soft)" stroke="var(--purple)" stroke-width="1.5" />
-            <text x="490" y="108" fill="var(--purple)" font-family="ui-monospace, monospace" font-size="11.5" font-weight="700">98.6</text>
-            <rect x="575" y="85" width="284" height="16" rx="3" fill="var(--accent-soft)" stroke="var(--accent)" stroke-width="1.5" />
-            <text x="865" y="97" fill="var(--accent)" font-family="ui-monospace, monospace" font-size="11" font-weight="700">1,738</text>
-            <rect x="575" y="105" width="175" height="16" rx="3" fill="var(--ok-soft)" stroke="var(--ok)" stroke-width="1.5" />
-            <text x="756" y="117" fill="var(--ok)" font-family="ui-monospace, monospace" font-size="11" font-weight="700">1,073 (peak 1,090)</text>
+            <rect x="14" y="76" width="932" height="58" rx="8" fill="var(--accent-soft)" fill-opacity="0.35" stroke="var(--accent)" stroke-width="1" />
+            <text x="24" y="100" fill="var(--text)" font-family="system-ui, sans-serif" font-size="12.5" font-weight="700">Basalt &middot; EXL3 3.65 Q8 &middot; 256K FP16 [PROD]</text>
+            <text x="24" y="118" fill="var(--accent)" font-family="ui-monospace, monospace" font-size="10.5" font-weight="700">2,653 exp &middot; 74/77 (15/15 code) &middot; 79 &deg;C</text>
+            <rect x="305" y="96" width="142" height="18" rx="3" fill="var(--purple-soft)" stroke="var(--purple)" stroke-width="1.5" />
+            <text x="453" y="109" fill="var(--purple)" font-family="ui-monospace, monospace" font-size="11" font-weight="700">142.3 (164.8 qa3)</text>
+            <rect x="575" y="86" width="223" height="16" rx="3" fill="var(--accent-soft)" stroke="var(--accent)" stroke-width="1.5" />
+            <text x="804" y="98" fill="var(--accent)" font-family="ui-monospace, monospace" font-size="11" font-weight="700">2,304</text>
+            <rect x="575" y="106" width="213" height="16" rx="3" fill="var(--ok-soft)" stroke="var(--ok)" stroke-width="1.5" />
+            <text x="794" y="118" fill="var(--ok)" font-family="ui-monospace, monospace" font-size="11" font-weight="700">2,195 (peak 2,198)</text>
 
-            <text x="24" y="160" fill="var(--text)" font-family="system-ui, sans-serif" font-size="12.5" font-weight="700">UD-IQ4_XS &middot; 256K r8k (120 W)</text>
-            <text x="24" y="178" fill="var(--muted)" font-family="ui-monospace, monospace" font-size="10.5">2,319 exp &middot; qa3 13/14 &middot; 75 &deg;C max</text>
-            <rect x="305" y="155" width="174" height="18" rx="3" fill="var(--purple-soft)" stroke="var(--purple)" />
-            <text x="485" y="168" fill="var(--purple)" font-family="ui-monospace, monospace" font-size="11.5" font-weight="700">95.8</text>
-            <rect x="575" y="145" width="272" height="16" rx="3" fill="var(--accent-soft)" stroke="var(--accent)" />
-            <text x="853" y="157" fill="var(--accent)" font-family="ui-monospace, monospace" font-size="11" font-weight="700">1,665</text>
-            <rect x="575" y="165" width="166" height="16" rx="3" fill="var(--ok-soft)" stroke="var(--ok)" />
-            <text x="747" y="177" fill="var(--ok)" font-family="ui-monospace, monospace" font-size="11" font-weight="700">1,015</text>
-            <line x1="22" y1="191" x2="938" y2="191" stroke="var(--border)" />
+            <text x="24" y="162" fill="var(--text)" font-family="system-ui, sans-serif" font-size="12.5" font-weight="700">Basalt &middot; EXL3 3.65 Q8 &middot; 64K FP16</text>
+            <text x="24" y="180" fill="var(--muted)" font-family="ui-monospace, monospace" font-size="10.5">2,919 exp &middot; 75/77 (97.4%, 15/15 code)</text>
+            <rect x="305" y="157" width="145" height="18" rx="3" fill="var(--purple-soft)" stroke="var(--purple)" />
+            <text x="456" y="170" fill="var(--purple)" font-family="ui-monospace, monospace" font-size="11" font-weight="700">144.6 (169.3 qa3)</text>
+            <rect x="575" y="147" width="227" height="16" rx="3" fill="var(--accent-soft)" stroke="var(--accent)" />
+            <text x="808" y="159" fill="var(--accent)" font-family="ui-monospace, monospace" font-size="11" font-weight="700">2,348</text>
+            <rect x="575" y="167" width="205" height="16" rx="3" fill="var(--ok-soft)" stroke="var(--ok)" />
+            <text x="786" y="179" fill="var(--ok)" font-family="ui-monospace, monospace" font-size="11" font-weight="700">2,118</text>
+            <line x1="22" y1="194" x2="938" y2="194" stroke="var(--border)" />
 
-            <text x="24" y="218" fill="var(--text)" font-family="system-ui, sans-serif" font-size="12.5" font-weight="700">UD-IQ4_XS &middot; 256K r2k (150 W)*</text>
-            <text x="24" y="236" fill="var(--muted)" font-family="ui-monospace, monospace" font-size="10.5">2,386 exp &middot; 73/77 (94.8%) &middot; 89 &deg;C</text>
-            <rect x="305" y="213" width="177" height="18" rx="3" fill="var(--purple-soft)" stroke="var(--purple)" />
-            <text x="488" y="226" fill="var(--purple)" font-family="ui-monospace, monospace" font-size="11.5" font-weight="700">97.1</text>
-            <rect x="575" y="203" width="232" height="16" rx="3" fill="var(--accent-soft)" stroke="var(--accent)" />
-            <text x="813" y="215" fill="var(--accent)" font-family="ui-monospace, monospace" font-size="11" font-weight="700">1,420</text>
-            <rect x="575" y="223" width="160" height="16" rx="3" fill="var(--ok-soft)" stroke="var(--ok)" />
-            <text x="741" y="235" fill="var(--ok)" font-family="ui-monospace, monospace" font-size="11" font-weight="700">982</text>
-            <line x1="22" y1="249" x2="938" y2="249" stroke="var(--border)" />
+            <text x="24" y="222" fill="var(--text)" font-family="system-ui, sans-serif" font-size="12.5" font-weight="700">Basalt &middot; EXL3 4.17 Q8 &middot; 64K FP16</text>
+            <text x="24" y="240" fill="var(--muted)" font-family="ui-monospace, monospace" font-size="10.5">2,553 exp &middot; 73/77 (94.8%, 15/15 code)</text>
+            <rect x="305" y="217" width="130" height="18" rx="3" fill="var(--purple-soft)" stroke="var(--purple)" />
+            <text x="441" y="230" fill="var(--purple)" font-family="ui-monospace, monospace" font-size="11" font-weight="700">129.8 (151.1 qa3)</text>
+            <rect x="575" y="207" width="221" height="16" rx="3" fill="var(--accent-soft)" stroke="var(--accent)" />
+            <text x="802" y="219" fill="var(--accent)" font-family="ui-monospace, monospace" font-size="11" font-weight="700">2,280 (warm)</text>
+            <rect x="575" y="227" width="207" height="16" rx="3" fill="var(--ok-soft)" stroke="var(--ok)" />
+            <text x="788" y="239" fill="var(--ok)" font-family="ui-monospace, monospace" font-size="11" font-weight="700">2,142</text>
+            <line x1="22" y1="254" x2="938" y2="254" stroke="var(--border)" />
 
-            <text x="24" y="276" fill="var(--text)" font-family="system-ui, sans-serif" font-size="12.5" font-weight="700">UD-IQ2_XS &middot; 256K r8k (T1, 150 W)*</text>
-            <text x="24" y="294" fill="var(--muted)" font-family="ui-monospace, monospace" font-size="10.5">4,123 exp &middot; 73/77 (94.8%)</text>
-            <rect x="305" y="271" width="179" height="18" rx="3" fill="var(--purple-soft)" stroke="var(--purple)" />
-            <text x="490" y="284" fill="var(--purple)" font-family="ui-monospace, monospace" font-size="11.5" font-weight="700">98.3</text>
-            <rect x="575" y="261" width="252" height="16" rx="3" fill="var(--accent-soft)" stroke="var(--accent)" />
-            <text x="833" y="273" fill="var(--accent)" font-family="ui-monospace, monospace" font-size="11" font-weight="700">1,545</text>
-            <rect x="575" y="281" width="163" height="16" rx="3" fill="var(--ok-soft)" stroke="var(--ok)" />
-            <text x="744" y="293" fill="var(--ok)" font-family="ui-monospace, monospace" font-size="11" font-weight="700">1,000</text>
-            <line x1="22" y1="307" x2="938" y2="307" stroke="var(--border)" />
+            <text x="24" y="282" fill="var(--text)" font-family="system-ui, sans-serif" font-size="12.5" font-weight="700">Basalt &middot; UD-Q3_K_XL &middot; 64K int8</text>
+            <text x="24" y="300" fill="var(--muted)" font-family="ui-monospace, monospace" font-size="10.5">2,676 exp &middot; 72/77 (tail OFF L0&ndash;23)</text>
+            <rect x="305" y="277" width="108" height="18" rx="3" fill="var(--purple-soft)" stroke="var(--purple)" />
+            <text x="419" y="290" fill="var(--purple)" font-family="ui-monospace, monospace" font-size="11" font-weight="700">108.4 (123.0 qa3)</text>
+            <rect x="575" y="267" width="292" height="16" rx="3" fill="var(--accent-soft)" stroke="var(--accent)" />
+            <text x="873" y="279" fill="var(--accent)" font-family="ui-monospace, monospace" font-size="11" font-weight="700">3,015 peak</text>
+            <rect x="575" y="287" width="281" height="16" rx="3" fill="var(--ok-soft)" stroke="var(--ok)" />
+            <text x="862" y="299" fill="var(--ok)" font-family="ui-monospace, monospace" font-size="11" font-weight="700">2,902</text>
+            <line x1="22" y1="314" x2="938" y2="314" stroke="var(--border)" />
 
-            <text x="24" y="334" fill="var(--text)" font-family="system-ui, sans-serif" font-size="12.5" font-weight="700">UD-IQ2_XS &middot; 128K Dense Q8_0 (T2)*</text>
-            <text x="24" y="352" fill="var(--muted)" font-family="ui-monospace, monospace" font-size="10.5">4,421 exp &middot; qa3 10/14 &middot; 117K PASS</text>
-            <rect x="305" y="329" width="181" height="18" rx="3" fill="var(--purple-soft)" stroke="var(--purple)" />
-            <text x="492" y="342" fill="var(--purple)" font-family="ui-monospace, monospace" font-size="11.5" font-weight="700">99.8</text>
-            <rect x="575" y="319" width="217" height="16" rx="3" fill="var(--accent-soft)" stroke="var(--accent)" />
-            <text x="798" y="331" fill="var(--accent)" font-family="ui-monospace, monospace" font-size="11" font-weight="700">1,328</text>
-            <rect x="575" y="339" width="191" height="16" rx="3" fill="var(--ok-soft)" stroke="var(--ok)" />
-            <text x="772" y="351" fill="var(--ok)" font-family="ui-monospace, monospace" font-size="11" font-weight="700">1,168 (peak 1,181)</text>
-            <line x1="22" y1="365" x2="938" y2="365" stroke="var(--border)" />
+            <text x="24" y="342" fill="var(--text)" font-family="system-ui, sans-serif" font-size="12.5" font-weight="700">PolyStrata p14 &middot; GSQ-RCO IQ3_XXS &middot; 256K</text>
+            <text x="24" y="360" fill="var(--muted)" font-family="ui-monospace, monospace" font-size="10.5">4,082 exp &middot; 75/77 (97.4%, 15/15 code)</text>
+            <rect x="305" y="337" width="136" height="18" rx="3" fill="var(--purple-soft)" stroke="var(--purple)" />
+            <text x="447" y="350" fill="var(--purple)" font-family="ui-monospace, monospace" font-size="11" font-weight="700">135.7 (145.3 qa3)</text>
+            <rect x="575" y="327" width="191" height="16" rx="3" fill="var(--accent-soft)" stroke="var(--accent)" />
+            <text x="772" y="339" fill="var(--accent)" font-family="ui-monospace, monospace" font-size="11" font-weight="700">1,971</text>
+            <rect x="575" y="347" width="108" height="16" rx="3" fill="var(--ok-soft)" stroke="var(--ok)" />
+            <text x="689" y="359" fill="var(--ok)" font-family="ui-monospace, monospace" font-size="11" font-weight="700">1,116</text>
+            <line x1="22" y1="374" x2="938" y2="374" stroke="var(--border)" />
 
-            <text x="24" y="392" fill="var(--text)" font-family="system-ui, sans-serif" font-size="12.5" font-weight="700">UD-IQ2_XS &middot; 512K r8k (T3, 150 W)*</text>
-            <text x="24" y="410" fill="var(--muted)" font-family="ui-monospace, monospace" font-size="10.5">3,920 exp &middot; qa 23/24 &middot; 310K PASS</text>
-            <rect x="305" y="387" width="184" height="18" rx="3" fill="var(--purple-soft)" stroke="var(--purple)" />
-            <text x="495" y="400" fill="var(--purple)" font-family="ui-monospace, monospace" font-size="11.5" font-weight="700">101.0 (@310K)</text>
-            <rect x="575" y="377" width="275" height="16" rx="3" fill="var(--accent-soft)" stroke="var(--accent)" />
-            <text x="856" y="389" fill="var(--accent)" font-family="ui-monospace, monospace" font-size="11" font-weight="700">1,685</text>
-            <rect x="575" y="397" width="170" height="16" rx="3" fill="var(--ok-soft)" stroke="var(--ok)" />
-            <text x="751" y="409" fill="var(--ok)" font-family="ui-monospace, monospace" font-size="11" font-weight="700">1,044</text>
+            <text x="24" y="402" fill="var(--text)" font-family="system-ui, sans-serif" font-size="12.5" font-weight="700">PolyStrata p14 &middot; UD-IQ4_XS &middot; 256K r8k</text>
+            <text x="24" y="420" fill="var(--muted)" font-family="ui-monospace, monospace" font-size="10.5">2,319 exp &middot; 74/77 (96.1%, 15/15 code)</text>
+            <rect x="305" y="397" width="102" height="18" rx="3" fill="var(--purple-soft)" stroke="var(--purple)" />
+            <text x="413" y="410" fill="var(--purple)" font-family="ui-monospace, monospace" font-size="11" font-weight="700">101.7 (105.6 qa3)</text>
+            <rect x="575" y="387" width="168" height="16" rx="3" fill="var(--accent-soft)" stroke="var(--accent)" />
+            <text x="749" y="399" fill="var(--accent)" font-family="ui-monospace, monospace" font-size="11" font-weight="700">1,738</text>
+            <rect x="575" y="407" width="105" height="16" rx="3" fill="var(--ok-soft)" stroke="var(--ok)" />
+            <text x="686" y="419" fill="var(--ok)" font-family="ui-monospace, monospace" font-size="11" font-weight="700">1,081</text>
 
-            <text x="22" y="464" fill="var(--muted)" font-family="ui-monospace, monospace" font-size="10.5">* Tested before final GPU (130 W) and CPU (125 W / 5.0 GHz) thermal tuning; an apples-to-apples re-run is planned.</text>
+            <text x="22" y="480" fill="var(--muted)" font-family="ui-monospace, monospace" font-size="10.5">All 6 rows tested apples-to-apples at GPU 130 W, CPU PL1 125 W / PL2 135 W / 5.0 GHz, vram-reserve-mib 384, effort low.</text>
           </svg>
-          <figcaption>Figure 4: Multi-series throughput comparison (Decode, 8.7K prefill, and 63.4K prefill) across the key quantization, KV cache, and power configurations.</figcaption>
+          <figcaption>Figure 4: Apples-to-apples 130 W throughput comparison (77q Aggregate Decode, <code>qa3</code> Decode, 8.7K prefill, and 63.4K prefill) across Basalt-Ampere and PolyStrata <code>poly.14</code>.</figcaption>
         </figure>
 
         <div tabindex="0" role="region" aria-labelledby="quant-table-cap" class="table-wrapper">
           <table>
-            <caption id="quant-table-cap">Table 3: Quantization, KV cache, and context-window benchmark matrix on RTX 3060 Ti 8 GB</caption>
+            <caption id="quant-table-cap">Table 3: Apples-to-apples 130 W benchmark matrix across Basalt-Ampere and PolyStrata poly.14 on RTX 3060 Ti 8 GB</caption>
             <thead>
               <tr>
-                <th scope="col">Configuration</th>
+                <th scope="col">Engine &amp; Configuration</th>
                 <th scope="col" class="num">Context</th>
                 <th scope="col">KV Mode</th>
                 <th scope="col" class="num">VRAM Experts</th>
-                <th scope="col" class="num">77q / Suite Score</th>
+                <th scope="col" class="num">77q Score (code)</th>
+                <th scope="col" class="num">Agg / qa3 Decode</th>
+                <th scope="col" class="num">8.7K Prefill</th>
+                <th scope="col" class="num">63.4K Prefill</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr class="highlight-row">
+                <th scope="row">Basalt EXL3 3.65 Q8 (low) <span class="badge accent">PROD</span></th>
+                <td class="num">256K</td>
+                <td>Paged fp16 (r20k)</td>
+                <td class="num">2,653</td>
+                <td class="num"><strong>74/77 (15/15)</strong></td>
+                <td class="num"><strong>142.3 / 164.8</strong></td>
+                <td class="num"><strong>2,296&ndash;2,315</strong></td>
+                <td class="num"><strong>2,191&ndash;2,198</strong></td>
+              </tr>
+              <tr class="ok-row">
+                <th scope="row">Basalt EXL3 3.65 Q8 (low, Combo A)</th>
+                <td class="num">64K</td>
+                <td>Elastic fp16</td>
+                <td class="num">2,919</td>
+                <td class="num"><strong>75/77 (15/15)</strong></td>
+                <td class="num"><strong>144.6 / 169.3</strong></td>
+                <td class="num">2,340&ndash;2,363</td>
+                <td class="num">2,107&ndash;2,129</td>
+              </tr>
+              <tr>
+                <th scope="row">Basalt EXL3 3.65 (Q6_K dense / IQ4_NL, low)</th>
+                <td class="num">64K</td>
+                <td>Elastic int8</td>
+                <td class="num">2,948</td>
+                <td class="num">74/77 (15/15)</td>
+                <td class="num">143.0 / 163.7</td>
+                <td class="num">2,128&ndash;2,344</td>
+                <td class="num">2,314&ndash;2,331</td>
+              </tr>
+              <tr>
+                <th scope="row">Basalt EXL3 4.17 Q8 (low, Combo B)</th>
+                <td class="num">64K</td>
+                <td>Elastic fp16</td>
+                <td class="num">2,553</td>
+                <td class="num">73/77 (15/15)</td>
+                <td class="num">129.8 / 151.1</td>
+                <td class="num">1,935&ndash;2,280</td>
+                <td class="num">2,130&ndash;2,154</td>
+              </tr>
+              <tr>
+                <th scope="row">Basalt UD-Q3_K_XL (low, tail OFF L0&ndash;23)</th>
+                <td class="num">64K</td>
+                <td>Elastic int8</td>
+                <td class="num">2,676</td>
+                <td class="num">72/77 (15/15)</td>
+                <td class="num">108.4 / 123.0</td>
+                <td class="num">2,056&ndash;3,015</td>
+                <td class="num"><strong>2,891&ndash;2,912</strong></td>
+              </tr>
+              <tr>
+                <th scope="row">Basalt UD-IQ4_XS (low, 40/40 tail ON)</th>
+                <td class="num">64K</td>
+                <td>Elastic int8</td>
+                <td class="num">2,644</td>
+                <td class="num">69/77 (12/15)</td>
+                <td class="num">130.9 / 144.9</td>
+                <td class="num">2,394&ndash;2,806</td>
+                <td class="num">2,777&ndash;2,806</td>
+              </tr>
+              <tr>
+                <th scope="row">Basalt GSQ-RCO IQ3_XXS (low, tail OFF)</th>
+                <td class="num">64K</td>
+                <td>Elastic q4_0</td>
+                <td class="num">4,080</td>
+                <td class="num">72/77 (14/15)</td>
+                <td class="num">119.9 / 130.6</td>
+                <td class="num">2,341&ndash;2,350</td>
+                <td class="num">2,388&ndash;2,389</td>
+              </tr>
+              <tr>
+                <th scope="row">Basalt GSQ-RCO IQ3_XXS (high, tail OFF)</th>
+                <td class="num">64K</td>
+                <td>Elastic q4_0</td>
+                <td class="num">4,077</td>
+                <td class="num">72/77 (14/15)</td>
+                <td class="num">122.5 / 133.5</td>
+                <td class="num">&mdash;</td>
+                <td class="num">&mdash;</td>
+              </tr>
+              <tr class="ok-row">
+                <th scope="row">PolyStrata p14 GSQ-RCO IQ3_XXS (low)</th>
+                <td class="num">256K</td>
+                <td>BasinKV r8k</td>
+                <td class="num">4,082</td>
+                <td class="num"><strong>75/77 (15/15)</strong></td>
+                <td class="num">135.7 / 145.3</td>
+                <td class="num">1,932&ndash;2,010</td>
+                <td class="num">1,109&ndash;1,122</td>
+              </tr>
+              <tr>
+                <th scope="row">PolyStrata p14 UD-IQ4_XS (low)</th>
+                <td class="num">256K</td>
+                <td>BasinKV r8k</td>
+                <td class="num">2,319</td>
+                <td class="num">74/77 (15/15)</td>
+                <td class="num">101.7 / 105.6</td>
+                <td class="num">1,721&ndash;1,760</td>
+                <td class="num">1,072&ndash;1,090</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <p>
+          <em>Screening note: <code>LuceQwen4-35B-Fast</code> (<code>UD-Q4_K_XL</code>, <code>high</code>, <code>qa3</code> subset on Basalt) scored <code>12/14</code> at <code>140.1 tok/s</code> (<code>81.9%</code> DFlash acceptance), trailing <code>EXL3 3.65bpw Q8</code> (<code>13/14</code>, <code>164.8&ndash;169.3 tok/s</code>).</em>
+        </p>
+
+        <h3>Why <code>EXL3 3.65bpw Q8</code> Beat <code>EXL3 4.17bpw Q8</code> &amp; PolyStrata at 256K</h3>
+        <ul>
+          <li><strong>More experts in VRAM beats extra quantization bits:</strong> Stepping up from <code>3.65bpw</code> to <code>4.17bpw</code> shrunk the GPU expert cache from <code>2,919</code> to <code>2,553</code> (<code>74.9%</code> vs. <code>80.1%</code> hit rate) and raised CPU AVX-2 miss cost, cutting decode by <code>-10.2%</code> (<code>144.6 &rarr; 129.8 tok/s</code>) and lowering score from <code>75/77</code> to <code>73/77</code>.</li>
+          <li><strong>Upgrading dense + n-gram + KV to <code>Q8_0</code> / <code>fp16</code> paid off:</strong> Moving from <code>EXL3 3.65bpw</code> baseline (<code>Q6_K</code> dense, <code>IQ4_NL</code> n-gram, <code>int8</code> KV) to Combo A (<code>Q8_0</code> dense + <code>Q8_0</code> n-gram + <code>fp16</code> KV) raised 64K accuracy to <strong>75/77</strong>, pushed <code>qa2</code> to <code>39/39</code>, and lifted <code>qa3</code> decode from <code>163.7</code> to <strong>169.3 tok/s</strong>.</li>
+          <li><strong>Basalt vs. PolyStrata head-to-head at 256K (<code>130 W</code>):</strong> Basalt <code>EXL3 3.65 Q8</code> is <strong>~2.0&times; faster on 63.4K cold prefill</strong> (<code>2,195 tok/s</code> / <code>28.8 s</code> vs. <code>1,116 tok/s</code> / <code>56.5 s</code> on <code>GSQ-RCO</code>), <strong>+13.4% faster on <code>qa3</code> decode</strong> (<code>164.8</code> vs. <code>145.3 tok/s</code>), and stores uncompressed <strong><code>fp16</code> KV</strong> instead of sparse <code>int8</code> history. PolyStrata remains best for <strong>512K ultra-long contexts</strong> and for <code>GSQ-RCO IQ3_XXS</code> (which lacks Basalt <code>DM_PAIRS</code> tail kernels on <code>sm_86</code>).</li>
+        </ul>
+
+        <h3>Historical PolyStrata Baseline &amp; 512K Extreme Context Runs (Pre-Tuning)</h3>
+        <div tabindex="0" role="region" aria-labelledby="hist-table-cap" class="table-wrapper">
+          <table>
+            <caption id="hist-table-cap">Table 3b: Earlier PolyStrata baseline and 512K extended needle runs (collected before final 130 W / CPU RAPL tuning)</caption>
+            <thead>
+              <tr>
+                <th scope="col">Configuration (Pre-Tuning)</th>
+                <th scope="col" class="num">Context</th>
+                <th scope="col">KV Mode</th>
+                <th scope="col" class="num">VRAM Experts</th>
+                <th scope="col" class="num">Suite Score</th>
                 <th scope="col" class="num">Decode (tok/s)</th>
                 <th scope="col" class="num">8.7K Prefill</th>
                 <th scope="col" class="num">63.4K Prefill</th>
               </tr>
             </thead>
             <tbody>
-              <tr>
-                <th scope="row">UD-IQ2_XS (Legacy 64K)</th>
-                <td class="num">64K</td>
-                <td>Dense FP16</td>
-                <td class="num">&mdash;</td>
-                <td class="num">73/77 (94.8%)</td>
-                <td class="num">96.3</td>
-                <td class="num">&mdash;</td>
-                <td class="num">&mdash;</td>
-              </tr>
-              <tr>
-                <th scope="row">UD-IQ2_XS (Legacy Q8)</th>
-                <td class="num">64K</td>
-                <td>Dense Q8_0</td>
-                <td class="num">&mdash;</td>
-                <td class="num">71/77 (92.2%)</td>
-                <td class="num">94.7</td>
-                <td class="num">&mdash;</td>
-                <td class="num">&mdash;</td>
-              </tr>
               <tr>
                 <th scope="row">Remote Q4 Reference</th>
                 <td class="num">&mdash;</td>
@@ -1429,7 +1649,7 @@ strata-poly: the expert cache 2319 -&gt; 2303 experts (3.66 GiB) for the VRAM fr
                 <td class="num">&mdash;</td>
               </tr>
               <tr>
-                <th scope="row">UD-IQ4_XS 256K r2k (150 W)</th>
+                <th scope="row">PolyStrata UD-IQ4_XS 256K r2k (150 W)</th>
                 <td class="num">256K</td>
                 <td>BasinKV r2k</td>
                 <td class="num">2,386</td>
@@ -1438,38 +1658,18 @@ strata-poly: the expert cache 2319 -&gt; 2303 experts (3.66 GiB) for the VRAM fr
                 <td class="num">1,407&ndash;1,445</td>
                 <td class="num">980&ndash;984</td>
               </tr>
-              <tr class="ok-row">
-                <th scope="row">UD-IQ4_XS 256K r8k (150 W)</th>
+              <tr>
+                <th scope="row">PolyStrata UD-IQ4_XS 256K r8k (150 W)</th>
                 <td class="num">256K</td>
                 <td>BasinKV r8k</td>
                 <td class="num">2,319</td>
-                <td class="num"><strong>qa3 14/14 (100%)</strong></td>
+                <td class="num">qa3 14/14 (100%)</td>
                 <td class="num">96.7</td>
                 <td class="num">&mdash;</td>
                 <td class="num">&mdash;</td>
               </tr>
-              <tr class="highlight-row">
-                <th scope="row">UD-IQ4_XS 256K r8k (130 W) <span class="badge accent">PROD</span></th>
-                <td class="num">256K</td>
-                <td>BasinKV r8k</td>
-                <td class="num">2,319</td>
-                <td class="num">qa3 13/14 (92.9%)</td>
-                <td class="num"><strong>98.6</strong></td>
-                <td class="num"><strong>1,721&ndash;1,760</strong></td>
-                <td class="num"><strong>1,072&ndash;1,090*</strong></td>
-              </tr>
               <tr>
-                <th scope="row">UD-IQ4_XS 256K r8k (120 W)</th>
-                <td class="num">256K</td>
-                <td>BasinKV r8k</td>
-                <td class="num">2,319</td>
-                <td class="num">qa3 13/14 (92.9%)</td>
-                <td class="num">95.8</td>
-                <td class="num">1,637&ndash;1,683</td>
-                <td class="num">1,008&ndash;1,021</td>
-              </tr>
-              <tr>
-                <th scope="row">UD-IQ2_XS Test 1 (256K)</th>
+                <th scope="row">PolyStrata UD-IQ2_XS Test 1 (256K)</th>
                 <td class="num">256K</td>
                 <td>BasinKV r8k</td>
                 <td class="num">4,123</td>
@@ -1479,17 +1679,17 @@ strata-poly: the expert cache 2319 -&gt; 2303 experts (3.66 GiB) for the VRAM fr
                 <td class="num">998&ndash;1,002</td>
               </tr>
               <tr>
-                <th scope="row">UD-IQ2_XS Test 2 (128K Dense)</th>
+                <th scope="row">PolyStrata UD-IQ2_XS Test 2 (128K Dense)</th>
                 <td class="num">128K</td>
                 <td>Dense Q8_0</td>
                 <td class="num">4,421</td>
                 <td class="num">qa 23/24 &middot; qa3 10/14</td>
                 <td class="num">94.9 / 99.8</td>
                 <td class="num">1,316&ndash;1,339</td>
-                <td class="num"><strong>1,154&ndash;1,181</strong></td>
+                <td class="num">1,154&ndash;1,181</td>
               </tr>
               <tr>
-                <th scope="row">UD-IQ2_XS Test 3 (512K)</th>
+                <th scope="row">PolyStrata UD-IQ2_XS Test 3 (512K)</th>
                 <td class="num">512K</td>
                 <td>BasinKV r8k</td>
                 <td class="num">3,920</td>
@@ -1503,30 +1703,17 @@ strata-poly: the expert cache 2319 -&gt; 2303 experts (3.66 GiB) for the VRAM fr
         </div>
 
         <p>
-          <em>* <code>1,072&ndash;1,074 tok/s</code> in isolated <code>pf.py</code> at 130 W; <code>1,090 tok/s</code> in the tuned combined run. &dagger; <code>101.0 tok/s</code> decode measured directly at 310,473 prompt tokens.</em>
+          <em>&dagger; <code>101.0 tok/s</code> decode measured directly at 310,473 prompt tokens.</em>
         </p>
 
         <h3>Extreme Context Verification (117K Dense &amp; 310K Cold Needle)</h3>
         <p>
-          To verify that large configured contexts actually preserve retrieval fidelity rather than silently degrading, we ran two dedicated ultra-long needle tests on <code>UD-IQ2_XS</code>:
+          To verify that large configured contexts actually preserve retrieval fidelity rather than silently degrading, we ran two dedicated ultra-long needle tests on PolyStrata <code>UD-IQ2_XS</code>:
         </p>
         <ul>
           <li><strong>128K Dense Q8_0 (Test 2):</strong> Ingested <strong>117,446 tokens</strong> at <strong>1,036 tok/s prefill</strong>, retrieved the hidden needle accurately (<code>PASS</code>), and decoded at <strong>85.6 tok/s</strong>.</li>
-          <li><strong>512K BasinKV <code>r8k</code> (Test 3):</strong> Ingested <strong>310,473 tokens</strong> (<code>392 tok/s</code> prefill over <code>791.6 s</code>), retrieved the cold host-resident needle accurately (<code>PASS</code>), and decoded at an astonishing <strong>101.0 tok/s</strong> while holding VRAM flat at <strong>7,458 MiB</strong> and using only <code>25 GiB</code> of system RAM (<code>35 GiB</code> free).</li>
+          <li><strong>512K BasinKV <code>r8k</code> (Test 3):</strong> Ingested <strong>310,473 tokens</strong> (<code>392 tok/s</code> prefill over <code>791.6 s</code>), retrieved the cold host-resident needle accurately (<code>PASS</code>), and decoded at <strong>101.0 tok/s</strong> while holding VRAM flat at <strong>7,458 MiB</strong> and using only <code>25 GiB</code> of system RAM (<code>35 GiB</code> free).</li>
         </ul>
-
-        <h3>Choosing Between <code>UD-IQ4_XS</code> and <code>UD-IQ2_XS</code></h3>
-        <ul>
-          <li><strong>Use <code>UD-IQ4_XS</code> (256K BasinKV <code>r8k</code>) as your daily driver:</strong> Despite fitting fewer experts in VRAM (2,319 vs. 4,123), PCIe Gen4 x16 pipelining hides nearly all streaming latency&mdash;delivering <strong>98.6 tok/s</strong> decode while preserving Q4 reasoning fidelity on hard tasks (<code>13&ndash;14/14</code> on <code>qa3</code> vs. <code>10&ndash;12/14</code> for <code>UD-IQ2_XS</code>).</li>
-          <li><strong>Switch to <code>UD-IQ2_XS</code> only for specialized long-context regimes:</strong> Either when you need <strong>512K context</strong> (where its smaller pinned expert footprint keeps total RAM well under 30 GiB) or when you specifically want <strong>128K exact dense attention</strong> (<code>--kv q8_0</code>) with peak prefill throughput (<code>1,181 tok/s</code>).</li>
-        </ul>
-
-        <div class="callout warn">
-          <div class="callout-title">Methodological Note: Thermal Conditions &amp; Future Apples-to-Apples Comparison</div>
-          <p>
-            The runs in Table 3 were collected under <strong>different thermal and power-limit configurations</strong>. In particular, the earlier <code>UD-IQ4_XS</code> 150 W runs and all three <code>UD-IQ2_XS</code> scenarios were benchmarked <em>before</em> we discovered and resolved both GPU thermal throttling (<code>130 W</code>) and CPU <code>thermald</code>/RAPL throttling (<code>125 W / 135 W / 5.0 GHz</code>). Because we have not yet re-run a complete head-to-head comparison across all quantizations under the final tuned thermal configuration, we plan to update this table in the future with strictly apples-to-apples measurements&mdash;and the quantization recommendation above should be viewed as provisional and subject to change.
-          </p>
-        </div>
       </section>
 
       <section id="thermal-gpu" aria-labelledby="thermal-gpu-heading">
@@ -1853,17 +2040,45 @@ RAPL peak_power:       380.0 W</code></pre>
       <section id="reproduce" aria-labelledby="reproduce-heading">
         <h2 id="reproduce-heading">9. Complete Production Configuration</h2>
         <p>
-          Everything required to reproduce the tuned daily-driver setup is self-contained in three files: the PolyStrata engine configuration and two lightweight <code>systemd</code> oneshot units that survive both reboots and suspend/resume cycles.
+          Everything required to reproduce both engines on the tuned thermal baseline is included in <code>configs/</code>: the Basalt-Ampere 256K config, the PolyStrata <code>poly.14</code> alternative config, and the two lightweight <code>systemd</code> oneshot units that survive both reboots and suspend/resume cycles.
         </p>
 
         <details open>
-          <summary>1. PolyStrata Production Config (<code>strata-qwen4-ud-iq4_xs.json</code>)</summary>
+          <summary>1. Primary Production Config &mdash; Basalt-Ampere (<code>basalt-qwen4-exl3-365-q8-256k.json</code>)</summary>
           <figure class="code-figure">
-            <figcaption id="cfg-polystrata" class="code-caption">256K BasinKV (r8k), 384 MiB CUDA reserve, pipelined PCIe staging, default <code>answer_room: true</code>:</figcaption>
+            <figcaption id="cfg-basalt" class="code-caption">256K paged <code>fp16</code> KV (<code>kv-resident: 20480</code>), 384 MiB reserve, <code>vision: dynamic</code>, built with <code>--dense-q8-0 --ngram-from-base</code>:</figcaption>
+            <pre role="region" aria-labelledby="cfg-basalt" tabindex="0"><code>python3 tools/convert/convert.py \
+  --exl3 /path/to/Qwen4-35B-A3B-EXL3-3.65bpw \
+  --ngram-from-base /path/to/Qwen4-35B-A3B \
+  --dense-q8-0 \
+  --out /path/to/models/Qwen4-35B-A3B-EXL3-3.65-Q8.basalt
+
+{
+  "version": 2,
+  "models": [
+    {
+      "model": "/path/to/models/Qwen4-35B-A3B-EXL3-3.65-Q8.basalt",
+      "gpu": "0",
+      "max-context": 262144,
+      "kv": "fp16",
+      "vision": "dynamic",
+      "reasoning-effort": "low"
+    }
+  ],
+  "engine": { "vram-reserve-mib": 384, "kv-resident": 20480 },
+  "server": { "host": "127.0.0.1", "port": 8091 }
+}</code></pre>
+          </figure>
+        </details>
+
+        <details>
+          <summary>2. Alternative PolyStrata Config (<code>strata-qwen4-gsq-iq3_xxs-low.json</code>)</summary>
+          <figure class="code-figure">
+            <figcaption id="cfg-polystrata" class="code-caption">PolyStrata <code>v0.2.20-poly.14</code>, <code>GSQ-RCO IQ3_XXS</code>, 256K BasinKV (<code>r8k</code>), 384 MiB CUDA reserve:</figcaption>
             <pre role="region" aria-labelledby="cfg-polystrata" tabindex="0"><code>{
   "exe": "/path/to/PolyStrata/terminal/engine-poly/strata-poly",
   "args": [
-    "--model", "/path/to/models/qwen4-UD-IQ4_XS/Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf",
+    "--model", "/path/to/models/qwen4-gsq-IQ3_XXS/Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS-00001-of-00002.gguf",
     "--max-context", "262144",
     "--expert-profile", "/path/to/packs/qwen4-ud-iq4_xs/expert-profile.txt",
     "--conversation-cache-mib", "auto",
@@ -1874,11 +2089,12 @@ RAPL peak_power:       380.0 W</code></pre>
     "--stage-ring", "1",
     "--stage-next", "1"
   ],
-  "model_name": "qwen4-35b-a3b-ud-iq4_xs",
-  "display_name": "Qwen4-35B-A3B UD-IQ4_XS",
+  "model_name": "qwen4-35b-a3b-gsq-rco-iq3_xxs",
+  "display_name": "Qwen4-35B-A3B GSQ-RCO IQ3_XXS (256K BasinKV r8k, low)",
   "arch": "qwen4exp",
-  "port": 8091,
-  "gpu": 0
+  "port": 8092,
+  "gpu": 0,
+  "reasoning_effort": "low"
 }</code></pre>
           </figure>
         </details>
@@ -1943,15 +2159,15 @@ sudo systemctl restart thermald</code></pre>
       <section id="conclusion" aria-labelledby="conclusion-heading">
         <h2 id="conclusion-heading">10. Conclusion</h2>
         <p>
-          Reaching our current daily-driver configuration was an iterative, measurement-driven progression rather than a single toggle:
+          Reaching our current daily-driver configuration was an iterative, measurement-driven progression:
         </p>
         <ol>
-          <li><strong>Reclaiming VRAM first:</strong> Offloading the Linux desktop compositor to the Intel UHD 770 iGPU brought the RTX 3060 Ti down to <code>78 MiB</code> idle, opening the headroom needed to move from <code>UD-IQ2_XS</code> (64K) to <code>UD-IQ4_XS</code> (256K).</li>
-          <li><strong>Choosing an engine built for PCIe MoE streaming:</strong> After earlier trials with <code>llama.cpp</code> and <code>Strata</code>, adopting <a href="https://github.com/simplexai-labs/PolyStrata">PolyStrata</a> with profile-guided expert caching, pipelined staging (<code>--stage-ring 1 --stage-next 1</code>), a <code>384 MiB</code> CUDA reserve, and an expanded FP16 BasinKV hot slab (<code>--basinkv-resident 8192</code>) paired high throughput with strong reasoning accuracy.</li>
-          <li><strong>Eliminating silent thermal bottlenecks:</strong> Power-capping the RTX 3060 Ti to <code>130 W</code> and tuning the Core i7-13700K to <code>PL1 125 W / PL2 135 W / 5.0 GHz</code> (ordered <code>Before=thermald.service</code>) eliminated sawtooth throttling on both chips and yielded our fastest, most consistent prefill and decode results.</li>
+          <li><strong>Reclaiming VRAM first:</strong> Offloading the Linux desktop compositor to the Intel UHD 770 iGPU brought the RTX 3060 Ti down to <code>78&ndash;82 MiB</code> idle, opening the headroom needed for 256K context alongside a <code>384 MiB</code> CUDA reserve.</li>
+          <li><strong>Eliminating silent thermal bottlenecks:</strong> Power-capping the RTX 3060 Ti to <code>130 W</code> and tuning the Core i7-13700K to <code>PL1 125 W / PL2 135 W / 5.0 GHz</code> (ordered <code>Before=thermald.service</code>) eliminated sawtooth throttling on both chips and locked in repeatable apples-to-apples comparisons.</li>
+          <li><strong>Evolving the engine and quantization stack:</strong> Advancing from <code>llama.cpp</code> and <code>Strata</code> to <strong>PolyStrata <code>poly.14</code></strong> (<code>135.7 tok/s</code> / <code>75/77</code> with <code>GSQ-RCO IQ3_XXS</code>) and then <strong>Basalt-Ampere</strong> (<code>EXL3 3.65bpw Q8</code>, 256K paged <code>fp16</code> KV) doubled 63.4K cold prefill throughput to <strong>2,191&ndash;2,198 tok/s</strong> (<code>28.8 s</code>) and lifted decode to <strong>142.3 tok/s aggregate</strong> (<strong>164.8 tok/s</strong> on <code>qa3</code>), while holding <strong>15/15</strong> execution-tested Python accuracy.</li>
         </ol>
         <p>
-          These findings remain <strong>preliminary</strong>&mdash;particularly until every quantization is re-tested side-by-side under the exact same final thermal limits. Even so, the practical takeaway is already unmistakable: <strong>running Qwen4-35B locally with performance and accuracy genuinely acceptable for everyday programming is already possible</strong> (solving <code>15/15</code> unit-tested Python problems at nearly <code>100 tok/s</code> decode and <code>&gt;1,070 tok/s</code> 63K prefill on an 8 GB GPU). Capable local AI is becoming a real, practical alternative rather than a curiosity&mdash;even though assembling the balanced hardware around the GPU (fast multi-core CPU, 64 GB RAM, PCIe 4.0 NVMe storage, and adequate cooling) still carries a significant cost.
+          The practical takeaway is unmistakable: <strong>running Qwen4-35B locally on an 8 GB consumer GPU with long-context responsiveness and programming accuracy ready for real work is already here</strong>. Even though assembling the balanced workstation around the GPU (fast multi-core CPU, 64 GB RAM, PCIe 4.0 NVMe storage, and disciplined cooling) still carries a meaningful cost, capable local AI is no longer just a toy demo.
         </p>
       </section>
     </article>
@@ -1959,7 +2175,7 @@ sudo systemctl restart thermald</code></pre>
 
   <footer class="site-footer">
     <div class="container">
-      Self-contained technical report &middot; All numbers measured directly on local hardware (Intel Core i7-13700K, RTX 3060 Ti 8 GB, 64 GB RAM, dual Samsung 980 PRO NVMe, Ubuntu 26.04.1 LTS, PolyStrata <code>strata-poly</code>).
+      Self-contained technical report &middot; All numbers measured directly on local hardware (Intel Core i7-13700K, RTX 3060 Ti 8 GB, 64 GB RAM, dual Samsung 980 PRO NVMe, Ubuntu 26.04.1 LTS, Basalt-Ampere <code>v0.7.2-ampere.1</code> &amp; PolyStrata <code>v0.2.20-poly.14</code>).
     </div>
   </footer>
 </body>

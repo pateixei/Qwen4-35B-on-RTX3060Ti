@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 475" width="960" height="475" role="img" aria-labelledby="title desc">
-  <title id="title">Multi-series benchmark comparison across Qwen4-35B quantizations and KV modes</title>
-  <desc id="desc">Horizontal grouped bar chart comparing Decode tok/s, 8.7K cold prefill tok/s, and 63.4K cold prefill tok/s across six configurations: UD-IQ4_XS 256K r8k at 130 W (98.6 decode, 1738 8.7K, 1073 63.4K), UD-IQ4_XS 256K r8k at 120 W (95.8, 1665, 1015), UD-IQ4_XS 256K r2k at 150 W (97.1, 1420, 982), UD-IQ2_XS 256K r8k (98.3, 1545, 1000), UD-IQ2_XS 128K Dense Q8_0 (99.8, 1328, 1168), and UD-IQ2_XS 512K r8k (101.0 at 310K, 1685, 1044).</desc>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 495" width="960" height="495" role="img" aria-labelledby="title desc">
+  <title id="title">130 W apples-to-apples benchmark comparison across Basalt-Ampere and PolyStrata poly.14</title>
+  <desc id="desc">Horizontal grouped bar chart comparing Decode tok/s, 8.7K cold prefill tok/s, and 63.4K cold prefill tok/s on RTX 3060 Ti 8 GB at 130 W across six configurations: Basalt-Ampere EXL3 3.65bpw Q8 256K FP16 PROD (142.3 agg / 164.8 qa3 decode, 2,304 8.7K prefill, 2,195 63.4K prefill, 74/77), Basalt-Ampere EXL3 3.65bpw Q8 64K FP16 (144.6 agg / 169.3 qa3 decode, 2,348 8.7K, 2,118 63.4K, 75/77), Basalt-Ampere EXL3 4.17bpw Q8 64K FP16 (129.8 agg / 151.1 qa3, 2,280 8.7K, 2,142 63.4K, 73/77), Basalt-Ampere UD-Q3_K_XL 64K int8 (108.4 agg, 3,015 peak 8.7K, 2,902 mean 63.4K, 72/77), PolyStrata poly.14 GSQ-RCO IQ3_XXS 256K r8k (135.7 agg / 145.3 qa3, 1,971 8.7K, 1,116 63.4K, 75/77), and PolyStrata poly.14 UD-IQ4_XS 256K r8k (101.7 agg, 1,738 8.7K, 1,081 63.4K, 74/77).</desc>
   <style>
     :root {
       --canvas: #ffffff;
@@ -42,99 +42,105 @@
     .t-purple { fill: var(--purple); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-weight: 700; }
   </style>
 
-  <rect class="canvas" x="0" y="0" width="960" height="475" rx="12" />
+  <rect class="canvas" x="0" y="0" width="960" height="495" rx="12" />
 
   <!-- Column Headers -->
-  <text class="t-head" x="22" y="30" font-size="13.5">Configuration &amp; Quality / Cache</text>
-  <text class="t-head" x="305" y="30" font-size="13.5">Decode (tok/s)</text>
-  <text class="t-muted" x="305" y="45" font-size="10.5">Scale 0–110 tok/s</text>
+  <text class="t-head" x="22" y="30" font-size="13.5">Engine &amp; Quantization (All @ 130 W Tuned)</text>
+  <text class="t-head" x="305" y="30" font-size="13.5">Agg Decode (tok/s)</text>
+  <text class="t-muted" x="305" y="45" font-size="10.5">Scale 0–160 tok/s (+ qa3 peak)</text>
   <text class="t-head" x="575" y="30" font-size="13.5">Cold Prefill Throughput (tok/s)</text>
-  <text class="t-muted" x="575" y="45" font-size="10.5">Mean across pf.py seeds (0–1,900 tok/s)</text>
+  <text class="t-muted" x="575" y="45" font-size="10.5">Mean across pf.py seeds (0–3,200 tok/s)</text>
 
   <!-- Legend -->
   <rect x="22" y="54" width="12" height="10" rx="2" fill="var(--purple-soft)" stroke="var(--purple)" stroke-width="1.5" />
-  <text class="t-mono" x="40" y="63" font-size="11">Decode (tok/s)</text>
-  <rect x="158" y="54" width="12" height="10" rx="2" fill="var(--accent-soft)" stroke="var(--accent)" stroke-width="1.5" />
-  <text class="t-mono" x="176" y="63" font-size="11">8.7K Cold Prefill</text>
-  <rect x="308" y="54" width="12" height="10" rx="2" fill="var(--ok-soft)" stroke="var(--ok)" stroke-width="1.5" />
-  <text class="t-mono" x="326" y="63" font-size="11">63.4K Cold Prefill</text>
+  <text class="t-mono" x="40" y="63" font-size="11">77q Agg Decode (tok/s)</text>
+  <rect x="206" y="54" width="12" height="10" rx="2" fill="var(--accent-soft)" stroke="var(--accent)" stroke-width="1.5" />
+  <text class="t-mono" x="224" y="63" font-size="11">8.7K Cold Prefill</text>
+  <rect x="356" y="54" width="12" height="10" rx="2" fill="var(--ok-soft)" stroke="var(--ok)" stroke-width="1.5" />
+  <text class="t-mono" x="374" y="63" font-size="11">63.4K Cold Prefill</text>
 
-  <!-- Vertical axis lines: Decode (305..505, width=200 -> 1.818px per tok/s), Prefill (575..885, width=310 -> 0.16316px per tok/s) -->
-  <line x1="305" y1="74" x2="305" y2="432" stroke="var(--border)" stroke-width="1.5" />
-  <line x1="487" y1="74" x2="487" y2="432" stroke="var(--border)" stroke-dasharray="3 3" />
-  <text class="t-muted" x="487" y="445" text-anchor="middle" font-size="10">100</text>
+  <!-- Vertical axis lines:
+       Decode: x=305..465 (width=160px for 0..160 -> 1.0px per tok/s)
+       Prefill: x=575..885 (width=310px for 0..3200 -> 0.096875px per tok/s) -->
+  <line x1="305" y1="74" x2="305" y2="444" stroke="var(--border)" stroke-width="1.5" />
+  <line x1="405" y1="74" x2="405" y2="444" stroke="var(--border)" stroke-dasharray="3 3" />
+  <text class="t-muted" x="405" y="458" text-anchor="middle" font-size="10">100</text>
+  <line x1="455" y1="74" x2="455" y2="444" stroke="var(--border)" stroke-dasharray="3 3" />
+  <text class="t-muted" x="455" y="458" text-anchor="middle" font-size="10">150</text>
 
-  <line x1="575" y1="74" x2="575" y2="432" stroke="var(--border)" stroke-width="1.5" />
-  <line x1="738" y1="74" x2="738" y2="432" stroke="var(--border)" stroke-dasharray="3 3" />
-  <text class="t-muted" x="738" y="445" text-anchor="middle" font-size="10">1,000</text>
-  <line x1="869" y1="74" x2="869" y2="432" stroke="var(--border)" stroke-dasharray="3 3" />
-  <text class="t-muted" x="869" y="445" text-anchor="middle" font-size="10">1,800</text>
+  <line x1="575" y1="74" x2="575" y2="444" stroke="var(--border)" stroke-width="1.5" />
+  <line x1="672" y1="74" x2="672" y2="444" stroke="var(--border)" stroke-dasharray="3 3" />
+  <text class="t-muted" x="672" y="458" text-anchor="middle" font-size="10">1,000</text>
+  <line x1="769" y1="74" x2="769" y2="444" stroke="var(--border)" stroke-dasharray="3 3" />
+  <text class="t-muted" x="769" y="458" text-anchor="middle" font-size="10">2,000</text>
+  <line x1="866" y1="74" x2="866" y2="444" stroke="var(--border)" stroke-dasharray="3 3" />
+  <text class="t-muted" x="866" y="458" text-anchor="middle" font-size="10">3,000</text>
 
-  <!-- Row 1 (PROD): y=78..132 -->
-  <rect class="row-hl" x="14" y="76" width="932" height="56" rx="8" />
-  <text class="t-head" x="24" y="99" font-size="12.5">UD-IQ4_XS · 256K r8k (130 W) [PROD]</text>
-  <text class="t-accent" x="24" y="117" font-size="10.5">2,319 exp · qa3 13/14 (14/14 @150W)</text>
-  <rect x="305" y="95" width="179" height="18" rx="3" fill="var(--purple-soft)" stroke="var(--purple)" stroke-width="1.5" />
-  <text class="t-purple" x="490" y="108" font-size="11.5">98.6</text>
-  <rect x="575" y="85" width="284" height="16" rx="3" fill="var(--accent-soft)" stroke="var(--accent)" stroke-width="1.5" />
-  <text class="t-accent" x="865" y="97" font-size="11">1,738</text>
-  <rect x="575" y="105" width="175" height="16" rx="3" fill="var(--ok-soft)" stroke="var(--ok)" stroke-width="1.5" />
-  <text class="t-ok" x="756" y="117" font-size="11">1,073 (peak 1,090)</text>
+  <!-- Row 1 (PROD): Basalt-Ampere EXL3 3.65 Q8 256K FP16, y=76..134 -->
+  <rect class="row-hl" x="14" y="76" width="932" height="58" rx="8" />
+  <text class="t-head" x="24" y="100" font-size="12.5">Basalt · EXL3 3.65 Q8 · 256K FP16 [PROD]</text>
+  <text class="t-accent" x="24" y="118" font-size="10.5">2,653 exp · 74/77 (15/15 code) · 79 °C</text>
+  <rect x="305" y="96" width="142" height="18" rx="3" fill="var(--purple-soft)" stroke="var(--purple)" stroke-width="1.5" />
+  <text class="t-purple" x="453" y="109" font-size="11">142.3 (164.8 qa3)</text>
+  <rect x="575" y="86" width="223" height="16" rx="3" fill="var(--accent-soft)" stroke="var(--accent)" stroke-width="1.5" />
+  <text class="t-accent" x="804" y="98" font-size="11">2,304</text>
+  <rect x="575" y="106" width="213" height="16" rx="3" fill="var(--ok-soft)" stroke="var(--ok)" stroke-width="1.5" />
+  <text class="t-ok" x="794" y="118" font-size="11">2,195 (peak 2,198)</text>
 
-  <!-- Row 2: UD-IQ4_XS 120W, y=138..190 -->
-  <text class="t-head" x="24" y="160" font-size="12.5">UD-IQ4_XS · 256K r8k (120 W)</text>
-  <text class="t-muted" x="24" y="178" font-size="10.5">2,319 exp · qa3 13/14 · 75 °C max</text>
-  <rect x="305" y="155" width="174" height="18" rx="3" fill="var(--purple-soft)" stroke="var(--purple)" />
-  <text class="t-purple" x="485" y="168" font-size="11.5">95.8</text>
-  <rect x="575" y="145" width="272" height="16" rx="3" fill="var(--accent-soft)" stroke="var(--accent)" />
-  <text class="t-accent" x="853" y="157" font-size="11">1,665</text>
-  <rect x="575" y="165" width="166" height="16" rx="3" fill="var(--ok-soft)" stroke="var(--ok)" />
-  <text class="t-ok" x="747" y="177" font-size="11">1,015</text>
-  <line x1="22" y1="191" x2="938" y2="191" stroke="var(--border)" />
+  <!-- Row 2: Basalt EXL3 3.65 Q8 64K FP16, y=140..194 -->
+  <text class="t-head" x="24" y="162" font-size="12.5">Basalt · EXL3 3.65 Q8 · 64K FP16</text>
+  <text class="t-muted" x="24" y="180" font-size="10.5">2,919 exp · 75/77 (97.4%, 15/15 code)</text>
+  <rect x="305" y="157" width="145" height="18" rx="3" fill="var(--purple-soft)" stroke="var(--purple)" />
+  <text class="t-purple" x="456" y="170" font-size="11">144.6 (169.3 qa3)</text>
+  <rect x="575" y="147" width="227" height="16" rx="3" fill="var(--accent-soft)" stroke="var(--accent)" />
+  <text class="t-accent" x="808" y="159" font-size="11">2,348</text>
+  <rect x="575" y="167" width="205" height="16" rx="3" fill="var(--ok-soft)" stroke="var(--ok)" />
+  <text class="t-ok" x="786" y="179" font-size="11">2,118</text>
+  <line x1="22" y1="194" x2="938" y2="194" stroke="var(--border)" />
 
-  <!-- Row 3: UD-IQ4_XS r2k 150W*, y=196..248 -->
-  <text class="t-head" x="24" y="218" font-size="12.5">UD-IQ4_XS · 256K r2k (150 W)*</text>
-  <text class="t-muted" x="24" y="236" font-size="10.5">2,386 exp · 73/77 (94.8%) · 89 °C</text>
-  <rect x="305" y="213" width="177" height="18" rx="3" fill="var(--purple-soft)" stroke="var(--purple)" />
-  <text class="t-purple" x="488" y="226" font-size="11.5">97.1</text>
-  <rect x="575" y="203" width="232" height="16" rx="3" fill="var(--accent-soft)" stroke="var(--accent)" />
-  <text class="t-accent" x="813" y="215" font-size="11">1,420</text>
-  <rect x="575" y="223" width="160" height="16" rx="3" fill="var(--ok-soft)" stroke="var(--ok)" />
-  <text class="t-ok" x="741" y="235" font-size="11">982</text>
-  <line x1="22" y1="249" x2="938" y2="249" stroke="var(--border)" />
+  <!-- Row 3: Basalt EXL3 4.17 Q8 64K FP16, y=200..254 -->
+  <text class="t-head" x="24" y="222" font-size="12.5">Basalt · EXL3 4.17 Q8 · 64K FP16</text>
+  <text class="t-muted" x="24" y="240" font-size="10.5">2,553 exp · 73/77 (94.8%, 15/15 code)</text>
+  <rect x="305" y="217" width="130" height="18" rx="3" fill="var(--purple-soft)" stroke="var(--purple)" />
+  <text class="t-purple" x="441" y="230" font-size="11">129.8 (151.1 qa3)</text>
+  <rect x="575" y="207" width="221" height="16" rx="3" fill="var(--accent-soft)" stroke="var(--accent)" />
+  <text class="t-accent" x="802" y="219" font-size="11">2,280 (warm)</text>
+  <rect x="575" y="227" width="207" height="16" rx="3" fill="var(--ok-soft)" stroke="var(--ok)" />
+  <text class="t-ok" x="788" y="239" font-size="11">2,142</text>
+  <line x1="22" y1="254" x2="938" y2="254" stroke="var(--border)" />
 
-  <!-- Row 4: UD-IQ2_XS T1 256K r8k*, y=254..306 -->
-  <text class="t-head" x="24" y="276" font-size="12.5">UD-IQ2_XS · 256K r8k (T1, 150 W)*</text>
-  <text class="t-muted" x="24" y="294" font-size="10.5">4,123 exp · 73/77 (94.8%)</text>
-  <rect x="305" y="271" width="179" height="18" rx="3" fill="var(--purple-soft)" stroke="var(--purple)" />
-  <text class="t-purple" x="490" y="284" font-size="11.5">98.3</text>
-  <rect x="575" y="261" width="252" height="16" rx="3" fill="var(--accent-soft)" stroke="var(--accent)" />
-  <text class="t-accent" x="833" y="273" font-size="11">1,545</text>
-  <rect x="575" y="281" width="163" height="16" rx="3" fill="var(--ok-soft)" stroke="var(--ok)" />
-  <text class="t-ok" x="744" y="293" font-size="11">1,000</text>
-  <line x1="22" y1="307" x2="938" y2="307" stroke="var(--border)" />
+  <!-- Row 4: Basalt UD-Q3_K_XL 64K int8, y=260..314 -->
+  <text class="t-head" x="24" y="282" font-size="12.5">Basalt · UD-Q3_K_XL · 64K int8</text>
+  <text class="t-muted" x="24" y="300" font-size="10.5">2,676 exp · 72/77 (tail OFF L0–23)</text>
+  <rect x="305" y="277" width="108" height="18" rx="3" fill="var(--purple-soft)" stroke="var(--purple)" />
+  <text class="t-purple" x="419" y="290" font-size="11">108.4 (123.0 qa3)</text>
+  <rect x="575" y="267" width="292" height="16" rx="3" fill="var(--accent-soft)" stroke="var(--accent)" />
+  <text class="t-accent" x="873" y="279" font-size="11">3,015 peak</text>
+  <rect x="575" y="287" width="281" height="16" rx="3" fill="var(--ok-soft)" stroke="var(--ok)" />
+  <text class="t-ok" x="862" y="299" font-size="11">2,902</text>
+  <line x1="22" y1="314" x2="938" y2="314" stroke="var(--border)" />
 
-  <!-- Row 5: UD-IQ2_XS T2 128K Dense Q8_0*, y=312..364 -->
-  <text class="t-head" x="24" y="334" font-size="12.5">UD-IQ2_XS · 128K Dense Q8_0 (T2)*</text>
-  <text class="t-muted" x="24" y="352" font-size="10.5">4,421 exp · qa3 10/14 · 117K PASS</text>
-  <rect x="305" y="329" width="181" height="18" rx="3" fill="var(--purple-soft)" stroke="var(--purple)" />
-  <text class="t-purple" x="492" y="342" font-size="11.5">99.8</text>
-  <rect x="575" y="319" width="217" height="16" rx="3" fill="var(--accent-soft)" stroke="var(--accent)" />
-  <text class="t-accent" x="798" y="331" font-size="11">1,328</text>
-  <rect x="575" y="339" width="191" height="16" rx="3" fill="var(--ok-soft)" stroke="var(--ok)" />
-  <text class="t-ok" x="772" y="351" font-size="11">1,168 (peak 1,181)</text>
-  <line x1="22" y1="365" x2="938" y2="365" stroke="var(--border)" />
+  <!-- Row 5: PolyStrata poly.14 GSQ-RCO IQ3_XXS 256K r8k, y=320..374 -->
+  <text class="t-head" x="24" y="342" font-size="12.5">PolyStrata p14 · GSQ-RCO IQ3_XXS · 256K</text>
+  <text class="t-muted" x="24" y="360" font-size="10.5">4,082 exp · 75/77 (97.4%, 15/15 code)</text>
+  <rect x="305" y="337" width="136" height="18" rx="3" fill="var(--purple-soft)" stroke="var(--purple)" />
+  <text class="t-purple" x="447" y="350" font-size="11">135.7 (145.3 qa3)</text>
+  <rect x="575" y="327" width="191" height="16" rx="3" fill="var(--accent-soft)" stroke="var(--accent)" />
+  <text class="t-accent" x="772" y="339" font-size="11">1,971</text>
+  <rect x="575" y="347" width="108" height="16" rx="3" fill="var(--ok-soft)" stroke="var(--ok)" />
+  <text class="t-ok" x="689" y="359" font-size="11">1,116</text>
+  <line x1="22" y1="374" x2="938" y2="374" stroke="var(--border)" />
 
-  <!-- Row 6: UD-IQ2_XS T3 512K r8k*, y=370..422 -->
-  <text class="t-head" x="24" y="392" font-size="12.5">UD-IQ2_XS · 512K r8k (T3, 150 W)*</text>
-  <text class="t-muted" x="24" y="410" font-size="10.5">3,920 exp · qa 23/24 · 310K PASS</text>
-  <rect x="305" y="387" width="184" height="18" rx="3" fill="var(--purple-soft)" stroke="var(--purple)" />
-  <text class="t-purple" x="495" y="400" font-size="11.5">101.0 (@310K)</text>
-  <rect x="575" y="377" width="275" height="16" rx="3" fill="var(--accent-soft)" stroke="var(--accent)" />
-  <text class="t-accent" x="856" y="389" font-size="11">1,685</text>
-  <rect x="575" y="397" width="170" height="16" rx="3" fill="var(--ok-soft)" stroke="var(--ok)" />
-  <text class="t-ok" x="751" y="409" font-size="11">1,044</text>
+  <!-- Row 6: PolyStrata poly.14 UD-IQ4_XS 256K r8k, y=380..434 -->
+  <text class="t-head" x="24" y="402" font-size="12.5">PolyStrata p14 · UD-IQ4_XS · 256K r8k</text>
+  <text class="t-muted" x="24" y="420" font-size="10.5">2,319 exp · 74/77 (96.1%, 15/15 code)</text>
+  <rect x="305" y="397" width="102" height="18" rx="3" fill="var(--purple-soft)" stroke="var(--purple)" />
+  <text class="t-purple" x="413" y="410" font-size="11">101.7 (105.6 qa3)</text>
+  <rect x="575" y="387" width="168" height="16" rx="3" fill="var(--accent-soft)" stroke="var(--accent)" />
+  <text class="t-accent" x="749" y="399" font-size="11">1,738</text>
+  <rect x="575" y="407" width="105" height="16" rx="3" fill="var(--ok-soft)" stroke="var(--ok)" />
+  <text class="t-ok" x="686" y="419" font-size="11">1,081</text>
 
   <!-- Footer Note -->
-  <text class="t-muted" x="22" y="464" font-size="10.5">* Tested before final GPU (130 W) and CPU (125 W / 5.0 GHz) thermal tuning; an apples-to-apples re-run is planned.</text>
+  <text class="t-muted" x="22" y="480" font-size="10.5">All 6 rows tested apples-to-apples at GPU 130 W, CPU PL1 125 W / PL2 135 W / 5.0 GHz, vram-reserve-mib 384, effort low.</text>
 </svg>
